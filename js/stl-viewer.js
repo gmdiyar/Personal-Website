@@ -1,7 +1,10 @@
 // <stl-viewer src="assets/uploads/model.stl"></stl-viewer>
 //
-// Shows an STL model in 3D. Drag to turn it, click then scroll (or pinch) to
-// zoom. The model only downloads when it scrolls into view.
+// Shows an STL model in 3D. Drag to turn it, click then scroll to zoom.
+// The model only downloads when it scrolls into view, one model at a time.
+// If a compact "model.web.bin" sits next to "model.stl" (the admin makes one
+// on upload: _admin/stlweb.py) that is loaded instead: about a third of the
+// size and ready to draw, which matters a lot on phones.
 //
 // Optional attributes:
 //   color="#e9e5dc"   model colour (default: --model-color, else warm marble)
@@ -22,6 +25,8 @@ const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module
 let threePromise;
 const loadThree = () => (threePromise ??= import(THREE_URL));
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const smallDevice = () => window.matchMedia('(max-width: 820px), (pointer: coarse)').matches;
+let loadQueue = Promise.resolve();   // models load one after another, not all at once
 
 // default: golden hour (low, warm sun)
 export const LIGHT_DEFAULTS = { color: '#ffb46e', intensity: 2.6, direction: 270, height: 12, ambient: 0.45, shadow: 0.34 };
@@ -145,8 +150,30 @@ function makeSky(THREE, sunDir, sunColor) {
   return scene;
 }
 
-async function download(url, onProgress) {
+// Reads the compact .web.bin made by _admin/stlweb.py
+function parseWeb(buffer) {
+  const view = new DataView(buffer);
+  if (buffer.byteLength < 36 || String.fromCharCode(...new Uint8Array(buffer, 0, 4)) !== 'SWB1') throw new Error('Not a web model');
+  const vc = view.getUint32(4, true), ic = view.getUint32(8, true);
+  const min = [0, 1, 2].map(i => view.getFloat32(12 + i * 4, true));
+  const step = [0, 1, 2].map(i => view.getFloat32(24 + i * 4, true));
+  const pad = n => n + (-n % 4 + 4) % 4;
+  let o = 36;
+  const q = new Uint16Array(buffer, o, vc * 3); o += pad(vc * 6);
+  const normals = new Int8Array(buffer, o, vc * 3); o += pad(vc * 3);
+  const index = new Uint32Array(buffer, o, ic);
+  const positions = new Float32Array(vc * 3);
+  for (let i = 0; i < vc * 3; i += 3) {
+    positions[i] = min[0] + q[i] * step[0];
+    positions[i + 1] = min[1] + q[i + 1] * step[1];
+    positions[i + 2] = min[2] + q[i + 2] * step[2];
+  }
+  return { positions, normals, index };
+}
+
+async function download(url, onProgress, optional = false) {
   const res = await fetch(url);
+  if (optional && res.status === 404) return null;
   if (!res.ok) throw new Error(`Could not load model (${res.status})`);
   const total = +res.headers.get('Content-Length') || 0;
   if (!res.body || !total) return res.arrayBuffer();
@@ -213,36 +240,69 @@ class STLViewer extends HTMLElement {
     this.querySelector('[data-a="light-reset"]').onclick = () => { this.light = this.lightFromAttributes(); this.syncPanel(); this.applyLight(); };
     this.light = this.lightFromAttributes();
     this.syncPanel();
-    this.querySelector('[data-a="full"]').onclick = () =>
-      document.fullscreenElement ? document.exitFullscreen() : this.requestFullscreen?.();
+    this.querySelector('[data-a="full"]').onclick = () => this.toggleFull();
+    this.onKey = e => { if (e.key === 'Escape' && this.classList.contains('stl-expanded')) this.setExpanded(false); };
+    document.addEventListener('keydown', this.onKey);
 
     this.visible = false;
     this.io = new IntersectionObserver(([e]) => {
       this.visible = e.isIntersecting;
       if (this.visible && !this.started) this.start();
       if (this.visible) this.kick();
-    }, { rootMargin: '300px' });
+    }, { rootMargin: '200px' });
     this.io.observe(this);
   }
 
   disconnectedCallback() {
     this.io?.disconnect();
     this.ro?.disconnect();
+    document.removeEventListener('keydown', this.onKey);
+    if (this.classList.contains('stl-expanded')) this.setExpanded(false);
   }
 
-  async start() {
+  isBig() { return document.fullscreenElement === this || this.classList.contains('stl-expanded'); }
+
+  toggleFull() {
+    if (document.fullscreenElement === this) { document.exitFullscreen(); return; }
+    if (this.classList.contains('stl-expanded')) { this.setExpanded(false); return; }
+    if (this.requestFullscreen && document.fullscreenEnabled) this.requestFullscreen().catch(() => this.setExpanded(true));
+    else this.setExpanded(true);   // iPhone Safari: fill the window instead
+  }
+
+  setExpanded(on) {
+    this.classList.toggle('stl-expanded', on);
+    document.documentElement.classList.toggle('stl-lock', on);
+    const b = this.querySelector('[data-a="full"]');
+    if (b) b.title = on ? 'Close' : 'Full screen';
+    setTimeout(() => this.resize(), 30);
+  }
+
+  start() {
+    if (this.started) return;
     this.started = true;
+    this.status.textContent = 'Waiting…';
+    loadQueue = loadQueue.then(() => this.load()).catch(() => {});
+  }
+
+  async load() {
     const src = this.getAttribute('src');
     if (!src) { this.status.textContent = 'No model file set'; return; }
+    const progress = p => { this.bar.style.width = Math.round(p * 100) + '%'; };
     try {
       this.status.textContent = 'Loading model…';
-      const [THREE, buffer] = await Promise.all([
-        loadThree(),
-        download(src, p => { this.bar.style.width = Math.round(p * 100) + '%'; }),
-      ]);
-      this.status.textContent = 'Preparing…';
-      await new Promise(r => setTimeout(r, 20));
-      this.build(THREE, parseSTL(buffer));
+      const threeReady = loadThree();
+      let data = null;
+      if (/\.stl$/i.test(src)) {
+        const web = await download(src.replace(/\.stl$/i, '.web.bin'), progress, true).catch(() => null);
+        if (web) data = parseWeb(web);
+      }
+      if (!data) {
+        const positions = parseSTL(await download(src, progress));
+        this.status.textContent = 'Preparing…';
+        await new Promise(r => setTimeout(r, 20));
+        data = { positions, normals: creasedNormals(positions, 45), index: null };
+      }
+      this.build(await threeReady, data);
       this.stage.classList.add('ready');
     } catch (err) {
       this.status.textContent = err.message || 'Could not show this model';
@@ -250,12 +310,13 @@ class STLViewer extends HTMLElement {
     }
   }
 
-  build(THREE, positions) {
+  build(THREE, data) {
     // ---- geometry: centred, smooth-shaded with crisp creases ----
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3, data.normals instanceof Int8Array));
+    if (data.index) geo.setIndex(new THREE.BufferAttribute(data.index, 1));
     geo.center();
-    geo.setAttribute('normal', new THREE.BufferAttribute(creasedNormals(geo.attributes.position.array, 45), 3));
 
     const css = getComputedStyle(this);
     const color = this.getAttribute('color') || css.getPropertyValue('--model-color').trim() || '#e9e5dc';
@@ -280,7 +341,8 @@ class STLViewer extends HTMLElement {
     // ---- renderer ----
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     // render a little above screen resolution on ordinary displays for cleaner edges
-    this.renderer.setPixelRatio(Math.min(2, Math.max(1.5, window.devicePixelRatio || 1)));
+    const dpr = window.devicePixelRatio || 1;
+    this.renderer.setPixelRatio(smallDevice() ? Math.min(dpr, 1.5) : Math.min(2, Math.max(1.5, dpr)));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;
@@ -295,7 +357,8 @@ class STLViewer extends HTMLElement {
     this.sun = sun;
     sun.target.position.copy(this.target);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    const sm = smallDevice() ? 1024 : 2048;
+    sun.shadow.mapSize.set(sm, sm);
     const sc = sun.shadow.camera;
     sc.left = sc.bottom = -r * 1.25; sc.right = sc.top = r * 1.25;
     sc.near = r * 1.5; sc.far = r * 7;
@@ -315,12 +378,16 @@ class STLViewer extends HTMLElement {
     this.floorY = box.min.y;
 
     this.camera = new THREE.PerspectiveCamera(32, 1, r / 100, r * 100);
-    this.baseDist = r / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 0.92;
+    this.fitDistance();
     this.ready = true;
     this.applyLight();
     this.resetView(false);
     this.spinning = this.getAttribute('spin') !== 'off' && !reduceMotion();
     this.syncButtons();
+
+    // if a phone reclaims the graphics memory, redraw when it comes back
+    this.canvas.addEventListener('webglcontextlost', e => e.preventDefault());
+    this.canvas.addEventListener('webglcontextrestored', () => this.kick());
 
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(this.stage);
@@ -380,6 +447,13 @@ class STLViewer extends HTMLElement {
     this.kick();
   }
 
+  // stand far enough back that the whole sculpture fits the narrower side of the frame
+  fitDistance() {
+    const v = this.THREE.MathUtils.degToRad(this.camera.fov);
+    const h = 2 * Math.atan(Math.tan(v / 2) * (this.camera.aspect || 1));
+    this.baseDist = this.r / Math.sin(Math.min(v, h) / 2) * 0.92;
+  }
+
   resetView(render = true) {
     if (!this.ready) return;
     this.yaw = -0.5; this.pitch = 0.14; this.zoom = 1;
@@ -392,6 +466,7 @@ class STLViewer extends HTMLElement {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.fitDistance();
     this.kick();
   }
 
@@ -424,7 +499,9 @@ class STLViewer extends HTMLElement {
       }
       // walk around the sculpture: never below the floor, never straight overhead
       this.yaw -= (e.clientX - p.x) * 0.008;
-      this.pitch = Math.max(-0.05, Math.min(1.35, this.pitch + (e.clientY - p.y) * 0.008));
+      // on a phone, an up/down swipe scrolls the page; only full screen tilts the view
+      if (e.pointerType !== 'touch' || this.isBig())
+        this.pitch = Math.max(-0.05, Math.min(1.35, this.pitch + (e.clientY - p.y) * 0.008));
       p.x = e.clientX; p.y = e.clientY;
       this.kick();
     });
@@ -433,7 +510,7 @@ class STLViewer extends HTMLElement {
     c.addEventListener('pointercancel', up);
     c.addEventListener('pointerleave', () => { this.active = false; });
     c.addEventListener('wheel', e => {
-      if (!this.active && !document.fullscreenElement) return;   // let the page scroll
+      if (!this.active && !this.isBig()) return;   // let the page scroll
       e.preventDefault();
       this.setZoom(this.zoom * Math.exp(e.deltaY * 0.0012));
     }, { passive: false });

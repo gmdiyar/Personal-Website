@@ -50,21 +50,28 @@
     });
   });
 
-  // ---- mobile drawer (acts on the visible side's index) ----
-  const closeDrawer = () => {
-    document.querySelectorAll('.index.open').forEach(i => i.classList.remove('open'));
-    menuBtn.setAttribute('aria-expanded', 'false');
-    menuBtn.textContent = 'Index';
+  // ---- phones: the General index slides in over a dimmed page ----
+  const drawer = document.getElementById('g-index') || document.querySelector('#general .index');
+  const scrim = document.createElement('div');
+  scrim.className = 'scrim';
+  document.body.append(scrim);
+  const setDrawer = open => {
+    if (!drawer) return;
+    drawer.classList.toggle('open', open);
+    scrim.classList.toggle('on', open);
+    document.documentElement.classList.toggle('drawer-open', open);
+    menuBtn?.setAttribute('aria-expanded', String(open));
+    if (open) drawer.querySelector('.index-close, a, button')?.focus({ preventScroll: true });
   };
-  menuBtn.addEventListener('click', () => {
-    const idx = active().querySelector('.index');
-    const open = idx.classList.toggle('open');
-    menuBtn.setAttribute('aria-expanded', String(open));
-    menuBtn.textContent = open ? 'Close' : 'Index';
-  });
+  const closeDrawer = () => setDrawer(false);
+  menuBtn?.addEventListener('click', () => setDrawer(!drawer?.classList.contains('open')));
+  scrim.addEventListener('click', closeDrawer);
+  document.querySelectorAll('.index-close').forEach(b => b.addEventListener('click', closeDrawer));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && drawer?.classList.contains('open')) { closeDrawer(); menuBtn?.focus(); } });
   document.querySelectorAll('.index').forEach(i => i.addEventListener('click', e => {
     if (e.target.closest('a')) closeDrawer();
   }));
+  window.matchMedia('(min-width: 821px)').addEventListener('change', e => { if (e.matches) closeDrawer(); });
 
   // ---- scroll-spy for the visible side ----
   function spy() {

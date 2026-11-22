@@ -248,19 +248,49 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     name, i = f"{base}-{i}{ext}", i + 1
                 with open(os.path.join(UPLOAD_DIR, name), "wb") as f:
                     f.write(data)
-                return self.send_json({"ok": True, "path": f"assets/uploads/{name}", "name": name})
+                web = make_web_model(os.path.join(UPLOAD_DIR, name)) if ext in MODEL_EXT else None
+                return self.send_json({"ok": True, "path": f"assets/uploads/{name}", "name": name, "web": web})
             if url.path == "/__api/delete-upload":
                 base, ext = safe_name(q.get("name", [""])[0])
                 full = os.path.join(UPLOAD_DIR, base + ext)
-                if os.path.isfile(full):
-                    os.makedirs(BACKUP_DIR, exist_ok=True)
-                    shutil.move(full, os.path.join(BACKUP_DIR, f"{time.strftime('%Y%m%d-%H%M%S')}__deleted__{base}{ext}"))
+                companions = [base + ext] + ([base + ".web.bin"] if ext in MODEL_EXT else [])
+                for fn in companions:
+                    full = os.path.join(UPLOAD_DIR, fn)
+                    if os.path.isfile(full):
+                        os.makedirs(BACKUP_DIR, exist_ok=True)
+                        shutil.move(full, os.path.join(BACKUP_DIR, f"{time.strftime('%Y%m%d-%H%M%S')}__deleted__{fn}"))
                 return self.send_json({"ok": True})
             return self.fail(404, "unknown")
         except PermissionError as e:
             return self.fail(403, str(e))
         except (ValueError, UnicodeDecodeError) as e:
             return self.fail(400, str(e))
+
+
+def make_web_model(stl_path):
+    """Write the compact .web.bin next to an .stl (see stlweb.py). Needs numpy; skipped without it."""
+    try:
+        sys.path.insert(0, ADMIN_DIR)
+        import stlweb
+        r = stlweb.convert(stl_path)
+        print(f"  Web model: {os.path.basename(r['out'])} ({r['bytes'] / 1e6:.1f} MB)")
+        return f"assets/uploads/{os.path.basename(r['out'])}"
+    except ImportError:
+        print("  numpy is not installed, so models are served as plain .stl (slower). Install it with: pip install numpy")
+    except Exception as e:  # a bad file must not take the server down
+        print(f"  Could not make a web model for {os.path.basename(stl_path)}: {e}")
+    return None
+
+
+def make_missing_web_models():
+    if not os.path.isdir(UPLOAD_DIR):
+        return
+    for fn in os.listdir(UPLOAD_DIR):
+        if fn.lower().endswith(".stl"):
+            src = os.path.join(UPLOAD_DIR, fn)
+            out = src[:-4] + ".web.bin"
+            if not os.path.exists(out) or os.path.getmtime(out) < os.path.getmtime(src):
+                make_web_model(src)
 
 
 class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
@@ -276,6 +306,7 @@ def main():
         sys.exit(1)
     url = f"http://127.0.0.1:{PORT}/_admin/"
     print(f"\n  Site admin running (this computer only)\n  Editor: {url}\n  Site:   http://127.0.0.1:{PORT}/\n  Stop with Ctrl+C\n")
+    make_missing_web_models()
     if "--no-browser" not in sys.argv:
         webbrowser.open(url)
     try:
