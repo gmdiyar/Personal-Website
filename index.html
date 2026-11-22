@@ -1,18 +1,268 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>HOME</title>
-    <link rel="stylesheet" href="./main-page/styles.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title></title>
+  <link rel="stylesheet" href="./css/notebook.css">
 </head>
-<body>
-    <div id="buttons-container">
-        <img id="vitruvian" src="" alt="">
-        <button id="left-button"></button>
-        <button id="right-button"></button>
+<body data-side="general">
+
+<button class="menu-btn" id="menu-btn" aria-expanded="false">Index</button>
+
+<div class="rug" role="presentation"></div>
+
+<!-- THE SPINE: chooses a side -->
+<nav class="spine" role="tablist" aria-label="Sides of the notebook">
+  <button role="tab" id="tab-general" aria-controls="general" aria-selected="true" data-side="general">General</button>
+  <span class="sep" aria-hidden="true"></span>
+  <button role="tab" id="tab-personal" aria-controls="personal" aria-selected="false" data-side="personal">Personal</button>
+</nav>
+
+
+<!-- ######################################################################
+     GENERAL
+     Every id on this side starts with "g-".
+     ###################################################################### -->
+<div class="side main" id="general" role="tabpanel" aria-labelledby="tab-general">
+
+  <!-- LEFT INDEX -->
+  <nav class="index" aria-label="Index of subjects">
+    <div class="index-head">
+      <!-- <a class="who" href="#g-top">Your Name</a> -->
+      <span class="label">Index of Subjects</span>
     </div>
-    
+    <div class="dash"></div>
+
+    <!-- SUBJECT (copy this block per chapter):
+    <button class="index-item" aria-expanded="false"><span class="num">I</span>Subject<span class="caret">▸</span></button>
+    <div class="sub">
+      <a href="#g-ch-1"><span class="n">1.1</span>Section</a>
+    </div>
+    <div class="dash thin"></div>
+    -->
+
+    <div class="index-foot">
+      <a href="#g-toc">Contents</a><br>
+      <a href="#g-paths">Reading paths</a><br>
+      <a href="#g-lab">The Laboratory</a><br>
+      <a href="#g-about">Afterword</a>
+    </div>
+  </nav>
+
+  <div class="divider"></div>
+
+  <main class="content" id="g-top">
+    <div class="column">
+
+      <header class="masthead">
+        <!-- <h1>Title</h1>
+             <p class="subtitle">Subtitle</p>
+             <div class="edition"><span>…</span><span>…</span></div> -->
+      </header>
+
+
+      <section class="section" id="g-preface">
+        <header><span class="label">§ 0</span><h2>Preface</h2></header>
+        <div>
+            <!-- <p class="dropcap">First paragraph (gets the red drop capital).</p>
+                 <p>Next paragraph.</p> -->
+          </div>
+      </section>
+
+      <section class="section" id="g-toc">
+        <header><span class="label">§ 0.1</span><h2>Table of Contents</h2></header>
+        <ol class="toc">
+          <!-- CHAPTER (copy per chapter; id matches the index links):
+          <li id="g-ch-1">
+            <div class="ch"><span class="rn">I</span><span class="ct">Chapter title</span></div>
+            <p class="abs">One-sentence abstract.</p>
+            <div class="meta"><span class="chip">Assumes: —</span></div>
+            <ol class="secs"><li><span class="n">1.1</span>Section</li></ol>
+          </li>
+          -->
+        </ol>
+      </section>
+
+      <section class="section" id="g-paths">
+        <header><span class="label">§ 0.2</span><h2>Reading Paths</h2></header>
+        <div class="paths">
+          <!-- PATH (up to three per row):
+          <div class="path">
+            <span class="label">Path A</span><h4>Path title</h4><div class="for">Who it is for.</div>
+            <ol><li>Step<span>§ 1.1</span></li></ol>
+          </div>
+          -->
+        </div>
+      </section>
+
+      <section class="section" id="g-lab">
+        <header><span class="label">§ 0.3</span><h2>The Laboratory</h2></header>
+        <div class="lab">
+          <!-- PROJECT:
+          <article class="proj">
+            <div class="tag"><b>No. 1</b>Subject · Ch. I</div>
+            <div>
+              <h4>Project title</h4>
+              <p>What it is.</p>
+              <dl><dt>Method</dt><dd>How it works.</dd><dt>Teaches</dt><dd>The idea it demonstrates.</dd></dl>
+            </div>
+          </article>
+          -->
+        </div>
+      </section>
+
+      <!-- TEACHING BLOCKS (for use in chapters):
+        <div class="env def"><span class="env-h">Definition 1.1 <span class="t">(Name)</span>.</span> …</div>
+        <div class="env thm"><span class="env-h">Proposition 1.2.</span> … <p><i>Proof.</i> … <span class="qed">∎</span></p></div>
+        <div class="env ex"><span class="env-h">Example 1.3.</span> …</div>
+        <div class="env rem"><span class="env-h">Remark 1.4.</span> …</div>
+        <div class="env exr"><span class="env-h">Exercise 1.5.</span> …
+          <details class="sol"><summary>Show solution</summary><p>…</p></details></div>
+        <div class="env"><span class="env-h">In practice.</span> …</div>
+        PREREQUISITE MAP (boxes are 170×44; an edge runs from one box's edge to another's):
+        <figure class="map"><svg viewBox="0 0 680 310" role="img">
+          <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+          <path class="edge" d="M340,62 L340,126" marker-end="url(#ah)"/>
+          <a href="#g-ch-1"><g class="node root"><rect x="255" y="18" width="170" height="44"/><text x="268" y="45"><tspan class="rn">I&#160;&#160;</tspan>Title</text></g></a>
+          <a href="#g-ch-2"><g class="node"><rect x="255" y="128" width="170" height="44"/><text x="268" y="155"><tspan class="rn">II&#160;&#160;</tspan>Title</text></g></a>
+        </svg><figcaption><b>Figure 1.</b> Caption.</figcaption></figure>
+      -->
+
+      <section class="section" id="g-about">
+        <header><span class="label">Afterword</span><h2>About the Author</h2></header>
+        <!-- <p>…</p> -->
+      </section>
+
+    </div>
+  </main>
+
+  <div class="divider"></div>
+
+  <aside class="right" aria-label="Marginalia">
+    <section>
+      <h4 class="label">On this page</h4>
+      <ul class="toc-local">
+        <li><a href="#g-preface">§ 0 Preface</a></li>
+        <li><a href="#g-toc">§ 0.1 Contents</a></li>
+        <li><a href="#g-paths">§ 0.2 Reading paths</a></li>
+        <li><a href="#g-lab">§ 0.3 Laboratory</a></li>
+        <li><a href="#g-about">Afterword</a></li>
+      </ul>
+    </section>
+    <!-- CURRENTLY:
+    <section>
+      <h4 class="label">Currently</h4>
+      <ul class="now"><li><div>Item<span class="meta">detail</span></div></li></ul>
+    </section>
+    -->
+  </aside>
+</div>
+
+
+<!-- ######################################################################
+     PERSONAL
+     Every id on this side starts with "p-".
+     ###################################################################### -->
+<div class="side main" id="personal" role="tabpanel" aria-labelledby="tab-personal" hidden>
+
+  <nav class="index" aria-label="Index of works">
+    <div class="index-head">
+      <!-- <a class="who" href="#p-top">Your Name</a> -->
+      
+    </div>
+    <div class="dash"></div>
+
+    <a class="index-item" href="#p-literature"><span class="num">I</span>Literature</a>
+    <div class="dash thin"></div>
+    <a class="index-item" href="#p-poetry"><span class="num">II</span>Poetry</a>
+    <div class="dash thin"></div>
+    <a class="index-item" href="#p-art"><span class="num">III</span>Art</a>
+    <div class="dash thin"></div>
+    <a class="index-item" href="#p-music"><span class="num">IV</span>Music</a>
+    <div class="dash"></div>
+
+    <div class="index-foot">
+      <a href="#p-gallery">The Gallery</a><br>
+      <a href="#p-about">Afterword</a>
+    </div>
+  </nav>
+
+  <div class="divider"></div>
+
+  <main class="content" id="p-top">
+    <div class="column">
+
+      <header class="masthead">
+        <!-- <h1>Title</h1>
+             <p class="subtitle">Subtitle</p> -->
+      </header>
+
+
+      <section class="section" id="p-preface">
+        <header><h2>Preface</h2></header>
+        <div>
+            <!-- <p class="dropcap">First paragraph.</p> -->
+          </div>
+      </section>
+
+      <section class="section" id="p-contents">
+        <header><h2>The Works, by Form</h2></header>
+        <!-- WORK (add inside any <ol> below):  <li><i>Title</i><span>year</span></li> -->
+        <div class="forms">
+          <div class="form" id="p-literature"><h3>Literature</h3><ol></ol></div>
+          <div class="form" id="p-poetry"><h3>Poetry</h3><ol></ol></div>
+          <div class="form" id="p-art"><h3>Art</h3><ol></ol></div>
+          <div class="form" id="p-music"><h3>Music</h3><ol></ol></div>
+        </div>
+      </section>
+
+      <section class="section" id="p-gallery">
+        <header><h2>The Gallery</h2></header>
+        <div class="gallery">
+          <!-- PLATE (put images in ./assets/):
+          <figure class="plate"><img src="./assets/file.jpg" alt="Describe it"><figcaption><b>I.</b> Title, year.</figcaption></figure>
+          -->
+        </div>
+      </section>
+
+      <!-- ANNOTATED POEM (for use on poem pages):
+        <div class="verse">
+          <div class="ttl">Title</div><div class="by">AUTHOR</div>
+          <ol>
+            <li>Line one<sup>1</sup></li>
+            <li class="stanza">First line of a new stanza</li>
+          </ol>
+        </div>
+        <h3>Commentary</h3>
+        <ol class="glosses"><li><b>1 · l. 1</b><span>Gloss.</span></li></ol>
+      -->
+
+      <section class="section" id="p-about">
+        <header><h2>Afterword</h2></header>
+        <!-- <p>…</p> -->
+      </section>
+
+    </div>
+  </main>
+
+  <div class="divider"></div>
+
+  <aside class="right" aria-label="Marginalia">
+    <section>
+      <ul class="toc-local">
+        <li><a href="#p-preface">Preface</a></li>
+        <li><a href="#p-contents">The works, by form</a></li>
+        <li><a href="#p-gallery">The Gallery</a></li>
+        <li><a href="#p-about">Afterword</a></li>
+      </ul>
+    </section>
+  </aside>
+</div>
+
+<div class="rug" role="presentation"></div>
+<footer class="end"><a href="#" data-top>RETURN TO TOP ↑</a></footer>
+
+<script src="./js/notebook.js"></script>
 </body>
-<script src="./main-page/script.js"></script>
 </html>

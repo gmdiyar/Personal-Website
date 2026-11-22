@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="admin-token" content="__ADMIN_TOKEN__">
+  <title>Site Editor</title>
+  <link rel="stylesheet" href="/_admin/editor.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="group">
+    <strong class="brand">Site Editor</strong>
+    <select id="page-select" title="Page being edited"></select>
+  </div>
+  <div class="group" role="group" aria-label="Side">
+    <button class="seg" data-side="general">General</button>
+    <button class="seg" data-side="personal">Personal</button>
+  </div>
+  <div class="group" role="group" aria-label="Preview width">
+    <button class="seg on" data-width="">Desktop</button>
+    <button class="seg" data-width="1024">Tablet</button>
+    <button class="seg" data-width="390">Phone</button>
+  </div>
+  <div class="group">
+    <button id="undo" title="Undo (Ctrl+Z)">↶</button>
+    <button id="redo" title="Redo (Ctrl+Shift+Z)">↷</button>
+    <label class="check" title="Outline empty containers so you can select and fill them"><input type="checkbox" id="guides" checked> Guides</label>
+    <a class="btn" id="view-live" href="/" target="_blank" rel="noopener">View site ↗</a>
+    <span id="status" class="status">Saved</span>
+    <button id="save" class="primary" title="Save (Ctrl+S)">Save</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <div class="stage" id="stage">
+    <iframe id="frame" title="Page being edited"></iframe>
+  </div>
+
+  <aside class="panel">
+    <nav class="tabs" role="tablist">
+      <button data-tab="element" class="on">Element</button>
+      <button data-tab="add">Add</button>
+      <button data-tab="images">Images</button>
+      <button data-tab="theme">Theme</button>
+      <button data-tab="page">Page</button>
+      <button data-tab="code">Code</button>
+    </nav>
+
+    <!-- ELEMENT -->
+    <section class="tab" id="tab-element">
+      <p class="hint" id="no-sel">Click anything on the page to select it. Double-click text to edit it in place.</p>
+      <div id="sel-ui" hidden>
+        <div class="crumbs" id="crumbs"></div>
+
+        <div class="row wrap">
+          <button id="act-edit" title="Edit text in place (double-click)">✎ Edit text</button>
+          <button id="act-parent" title="Select parent">⤒ Parent</button>
+          <button id="act-up" title="Move up">↑</button>
+          <button id="act-down" title="Move down">↓</button>
+          <button id="act-dup" title="Duplicate">⧉</button>
+          <button id="act-cut" title="Cut (then paste somewhere else)">✂ Cut</button>
+          <button id="act-copy" title="Copy">Copy</button>
+          <button id="act-del" class="danger" title="Delete (Del)">Delete</button>
+        </div>
+        <div class="row wrap" id="paste-row" hidden>
+          <span class="muted">Paste:</span>
+          <button data-paste="before">Before</button>
+          <button data-paste="after">After</button>
+          <button data-paste="first">Inside, first</button>
+          <button data-paste="last">Inside, last</button>
+        </div>
+
+        <details open>
+          <summary>Text formatting</summary>
+          <p class="hint">Works while editing text.</p>
+          <div class="row wrap fmt">
+            <button data-cmd="bold"><b>B</b></button>
+            <button data-cmd="italic"><i>I</i></button>
+            <button data-cmd="underline"><u>U</u></button>
+            <button data-cmd="strikeThrough"><s>S</s></button>
+            <button data-cmd="superscript">x²</button>
+            <button data-cmd="subscript">x₂</button>
+            <button data-cmd="createLink">Link</button>
+            <button data-cmd="unlink">Unlink</button>
+            <button data-cmd="insertUnorderedList">• List</button>
+            <button data-cmd="insertOrderedList">1. List</button>
+            <button data-cmd="removeFormat">Clear</button>
+          </div>
+          <div class="row">
+            <label class="field grow">Text colour <input type="color" id="fmt-color"></label>
+            <label class="field grow">Highlight <input type="color" id="fmt-bg" value="#fff3a3"></label>
+          </div>
+        </details>
+
+        <details id="img-box" hidden open>
+          <summary>Image</summary>
+          <div class="row wrap">
+            <button id="img-replace">Replace image…</button>
+          </div>
+          <label class="field">Alt text (describes the image)<input type="text" id="img-alt"></label>
+        </details>
+
+        <details open>
+          <summary>Position &amp; size</summary>
+          <div class="row wrap">
+            <button id="move-mode" title="Drag the selected element anywhere">✥ Drag to place</button>
+            <button id="reset-pos" title="Remove drag offsets">Reset position</button>
+          </div>
+          <div class="row wrap">
+            <button data-float="left">Float left</button>
+            <button data-float="none">No float</button>
+            <button data-float="right">Float right</button>
+            <button data-align="center">Center block</button>
+          </div>
+          <div class="grid2" id="style-layout"></div>
+        </details>
+
+        <details open>
+          <summary>Typography &amp; colour</summary>
+          <div class="grid2" id="style-type"></div>
+        </details>
+
+        <details>
+          <summary>Spacing, border &amp; effects</summary>
+          <div class="grid2" id="style-box"></div>
+        </details>
+
+        <details>
+          <summary>All inline CSS</summary>
+          <textarea id="raw-style" class="code" rows="4" spellcheck="false" placeholder="e.g. color: #134a30; margin-top: 40px;"></textarea>
+        </details>
+
+        <details>
+          <summary>Attributes (id, class, link, …)</summary>
+          <div id="attrs"></div>
+          <div class="row">
+            <input type="text" id="attr-new-name" placeholder="name">
+            <input type="text" id="attr-new-value" placeholder="value">
+            <button id="attr-add">Add</button>
+          </div>
+        </details>
+
+        <details>
+          <summary>Children</summary>
+          <div id="children" class="list"></div>
+        </details>
+
+        <details>
+          <summary>HTML of this element</summary>
+          <textarea id="inner-html" class="code" rows="10" spellcheck="false"></textarea>
+          <div class="row"><button id="apply-html">Apply HTML</button></div>
+        </details>
+      </div>
+    </section>
+
+    <!-- ADD -->
+    <section class="tab" id="tab-add" hidden>
+      <label class="field">Insert
+        <select id="insert-where">
+          <option value="after">after the selected element</option>
+          <option value="before">before the selected element</option>
+          <option value="first">inside it, at the start</option>
+          <option value="last">inside it, at the end</option>
+        </select>
+      </label>
+      <p class="hint">With nothing selected, new blocks go at the end of the page's text column.</p>
+      <div id="palette"></div>
+    </section>
+
+    <!-- IMAGES -->
+    <section class="tab" id="tab-images" hidden>
+      <div class="drop" id="drop">
+        <p><strong>Drop images here</strong> or</p>
+        <button id="pick-files">Choose files…</button>
+        <input type="file" id="file-input" accept="image/*" multiple hidden>
+        <p class="hint">You can also drop images straight onto the page, on the spot where they should go.</p>
+      </div>
+      <label class="field">Insert style
+        <select id="img-style">
+          <option value="plate">Framed plate</option>
+          <option value="plain">Plain image</option>
+          <option value="hero">Full-width, 16:9 crop</option>
+          <option value="headpiece">Wide band, 3:1 crop</option>
+          <option value="tailpiece">Small centred vignette</option>
+          <option value="float-left">Floated left, text wraps</option>
+          <option value="float-right">Floated right, text wraps</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="img-caption" checked> Add a caption</label>
+      <p class="hint">Click an image to insert it (at the place chosen in the Add tab), or to swap it into the selected image.</p>
+      <div class="library" id="library"></div>
+    </section>
+
+    <!-- THEME -->
+    <section class="tab" id="tab-theme" hidden>
+      <div class="row">
+        <button class="seg on" data-theme-side="general">General colours</button>
+        <button class="seg" data-theme-side="personal">Personal colours</button>
+      </div>
+      <div id="theme-colors"></div>
+      <h4>Type &amp; layout (whole site)</h4>
+      <label class="field">Google Font to load (exact name, optional)<input type="text" id="th-gfont" placeholder="e.g. EB Garamond"></label>
+      <label class="field">Font stack<input type="text" id="th-serif"></label>
+      <label class="field">Base text size<input type="text" id="th-size" placeholder="18px"></label>
+      <label class="field">Text column width<input type="text" id="th-measure"></label>
+      <label class="field">Left index width<input type="text" id="th-index"></label>
+      <label class="field">Right margin width<input type="text" id="th-margin"></label>
+      <label class="field">Extra CSS (added last, wins over everything)
+        <textarea id="th-extra" class="code" rows="6" spellcheck="false"></textarea>
+      </label>
+      <div class="row"><button id="theme-reset" class="danger">Reset theme</button></div>
+      <p class="hint">Theme changes preview instantly and are written to <code>css/theme.css</code> when you save.</p>
+    </section>
+
+    <!-- PAGE -->
+    <section class="tab" id="tab-page" hidden>
+      <label class="field">Browser tab title<input type="text" id="pg-title"></label>
+      <label class="field">Description (for search engines)<textarea id="pg-desc" rows="3"></textarea></label>
+      <label class="field">Language code<input type="text" id="pg-lang"></label>
+      <h4>New page</h4>
+      <label class="field">File name<input type="text" id="np-name" placeholder="e.g. notes/chapter-1.html"></label>
+      <div class="row">
+        <button id="np-copy">Copy of this page</button>
+        <button id="np-blank">Blank page</button>
+      </div>
+      <p class="hint">Link to it from any text: select the text, then Link, and type its file name.</p>
+    </section>
+
+    <!-- CODE -->
+    <section class="tab" id="tab-code" hidden>
+      <div class="row">
+        <select id="code-file" class="grow"></select>
+        <button id="code-load">Reload</button>
+        <button id="code-save" class="primary">Save file</button>
+      </div>
+      <textarea id="code-text" class="code big" spellcheck="false"></textarea>
+      <p class="hint">Direct access to every HTML, CSS and JS file. Every save keeps a backup in <code>_admin/backups</code>.</p>
+    </section>
+  </aside>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="/_admin/editor.js"></script>
+</body>
+</html>
