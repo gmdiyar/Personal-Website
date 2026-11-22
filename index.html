@@ -183,6 +183,7 @@
 
     <div class="index-foot">
       <a href="#p-gallery">The Gallery</a><br>
+      <a href="#p-sculptures">Sculptures</a><br>
       <a href="#p-about">Afterword</a>
     </div>
   </nav>
@@ -225,6 +226,17 @@
         </div>
       </section>
 
+      <section class="section" id="p-sculptures">
+        <header><h2>Sculptures</h2></header>
+        <!-- MODEL (upload .stl files in the admin's Media tab, or copy this):
+          <figure class="model"><stl-viewer src="assets/uploads/file.stl"></stl-viewer><figcaption>Title</figcaption></figure>
+        -->
+        <div class="sculptures">
+          <figure class="model"><stl-viewer src="assets/uploads/dying_gladiator.stl"></stl-viewer><figcaption>Dying Gladiator</figcaption></figure>
+          <figure class="model"><stl-viewer src="assets/uploads/laocoon.stl"></stl-viewer><figcaption>Laocoön</figcaption></figure>
+        </div>
+      </section>
+
       <!-- ANNOTATED POEM (for use on poem pages):
         <div class="verse">
           <div class="ttl">Title</div><div class="by">AUTHOR</div>
@@ -253,6 +265,7 @@
         <li><a href="#p-preface">Preface</a></li>
         <li><a href="#p-contents">The works, by form</a></li>
         <li><a href="#p-gallery">The Gallery</a></li>
+        <li><a href="#p-sculptures">Sculptures</a></li>
         <li><a href="#p-about">Afterword</a></li>
       </ul>
     </section>
@@ -263,6 +276,7 @@
 <footer class="end"><a href="#" data-top="">RETURN TO TOP ↑</a></footer>
 
 <script src="./js/notebook.js"></script>
+<script type="module" src="./js/stl-viewer.js"></script>
 
 
 

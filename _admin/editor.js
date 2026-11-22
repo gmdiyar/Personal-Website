@@ -112,6 +112,9 @@
     const tp = d.createElement('style');
     tp.setAttribute('data-admin', ''); tp.id = 'admin-theme-preview';
     d.head.append(tp);
+    const viewer = d.createElement('script');
+    viewer.setAttribute('type', 'module'); viewer.setAttribute('src', '/js/stl-viewer.js'); viewer.setAttribute('data-admin', '');
+    d.head.append(viewer);
     d.querySelectorAll('details:not([open])').forEach(x => { x.setAttribute('open', ''); x.setAttribute('data-admin-opened', ''); });
 
     await new Promise(res => { frame.onload = res; frame.srcdoc = '<!DOCTYPE html>\n' + d.documentElement.outerHTML; });
@@ -146,6 +149,7 @@
 
   function cleanTree(root) {
     root.querySelectorAll('[data-admin]').forEach(n => n.remove());
+    root.querySelectorAll('stl-viewer').forEach(v => { v.innerHTML = ''; });
     for (const el of [root, ...root.querySelectorAll('*')]) {
       el.classList.remove('admin-sel', 'admin-hover', 'admin-empty', 'admin-moving');
       if (el.getAttribute('class') === '') el.removeAttribute('class');
@@ -251,7 +255,7 @@
   function pick(t) {
     if (t && t.nodeType !== 1) t = t.parentElement;
     if (!t || t === doc.documentElement) return doc.body;
-    return t.closest('svg') || t;
+    return t.closest('stl-viewer') || t.closest('svg') || t;
   }
 
   function hover(el) {
@@ -327,7 +331,7 @@
       let where = target.classList.contains('admin-empty') || target === doc.body ? 'last' : 'after';
       let anchor = target === doc.body ? defaultContainer() : target;
       for (const p of paths) {
-        const el = insertHTML(imageHTML(p), where, anchor, false);
+        const el = insertHTML(mediaHTML(p), where, anchor, false);
         if (el) { anchor = el; where = 'after'; }
       }
       record();
@@ -504,7 +508,15 @@
     });
 
     $('#act-edit').textContent = editing === sel ? '✓ Done editing' : '✎ Edit text';
-    const img = imgTarget();
+    const model = modelTarget();
+    $('#model-box').hidden = !model;
+    if (model) {
+      $('#model-color').value = model.getAttribute('color') || '#e9e5dc';
+      $('#model-up').value = (model.getAttribute('up') || 'z').toLowerCase();
+      $('#model-spin').checked = model.getAttribute('spin') !== 'off';
+      showLight(model);
+    }
+    const img = model ? null : imgTarget();
     $('#img-box').hidden = !img;
     if (img) $('#img-alt').value = img.getAttribute('alt') || '';
 
@@ -679,9 +691,11 @@
       ['Poem', () => '<div class="verse"><div class="ttl">Title</div><div class="by">AUTHOR</div><ol><li>First line</li><li>Second line</li><li class="stanza">New stanza</li></ol></div>'],
       ['Commentary notes', () => '<ol class="glosses"><li><b>1 · l. 1</b><span>Note.</span></li></ol>'],
       ['Gallery grid', () => '<div class="gallery"></div>'],
+      ['Sculptures grid', () => '<div class="sculptures"></div>'],
     ]],
     ['Media', [
       ['Image…', 'image'],
+      ['3D model (.stl)…', 'image'],
       ['Video (YouTube or file URL)', 'video'],
       ['Custom HTML', () => '<div>Custom HTML</div>', 'html'],
     ]],
@@ -695,7 +709,7 @@
         const b = document.createElement('button'); b.textContent = name; box.append(b);
         b.onclick = () => {
           if (!doc) return;
-          if (make === 'image') { replacing = false; openTab('images'); toast('Upload or pick an image to insert it.'); return; }
+          if (make === 'image') { replacing = false; openTab('images'); toast('Upload or pick an image or 3D model to insert it.'); return; }
           if (make === 'video') {
             const url = prompt('Video address (YouTube link or a video file URL):'); if (!url) return;
             const yt = url.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);
@@ -718,14 +732,43 @@
   async function upload(files) {
     const out = [];
     for (const f of files) {
-      if (!f.type.startsWith('image/')) { toast(f.name + ' is not an image', true); continue; }
+      if (!f.type.startsWith('image/') && !isModel(f.name)) { toast(f.name + ' is not an image or .stl model', true); continue; }
+      if (f.size > 95 * 1024 * 1024) { toast(f.name + ' is over 95 MB, too big for GitHub', true); continue; }
       try {
-        const r = await api('POST', '/__api/upload?name=' + encodeURIComponent(f.name), f, f.type);
+        if (isModel(f.name)) toast('Uploading ' + f.name + '…');
+        const r = await api('POST', '/__api/upload?name=' + encodeURIComponent(f.name), f, f.type || 'application/octet-stream');
         out.push(r.path);
       } catch (e) { toast('Upload failed: ' + e.message, true); }
     }
-    if (out.length) { toast(`Uploaded ${out.length} image${out.length > 1 ? 's' : ''}`); refreshLibrary(); }
+    if (out.length) { toast(`Uploaded ${out.length} file${out.length > 1 ? 's' : ''}`); refreshLibrary(); }
     return out;
+  }
+
+  const isModel = name => /\.stl$/i.test(name);
+  const titleFrom = path => path.split('/').pop().replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+  function ensureViewerScript() {
+    if (!doc || doc.querySelector('script[src*="stl-viewer.js"]:not([data-admin])')) return;
+    const s = doc.createElement('script');
+    s.setAttribute('src', rel('js/stl-viewer.js'));
+    s.setAttribute('data-admin-type', 'module');
+    s.setAttribute('type', 'text/x-admin-disabled');
+    doc.body.append(s);
+    setDirty(true);
+  }
+
+  function mediaHTML(path) {
+    if (!isModel(path)) return imageHTML(path);
+    ensureViewerScript();
+    const cap = $('#img-caption').checked ? `<figcaption>${esc(titleFrom(path))}</figcaption>` : '';
+    return `<figure class="model"><stl-viewer src="${esc(rel(path))}"></stl-viewer>${cap}</figure>`;
+  }
+
+  function modelTarget() {
+    if (!sel) return null;
+    if (sel.tagName === 'STL-VIEWER') return sel;
+    const v = sel.querySelectorAll('stl-viewer');
+    return v.length === 1 ? v[0] : null;
   }
 
   function imageHTML(path) {
@@ -745,11 +788,15 @@
   async function refreshLibrary() {
     const items = await api('GET', '/__api/uploads');
     const lib = $('#library'); lib.innerHTML = '';
-    if (!items.length) { lib.innerHTML = '<p class="hint">No images yet.</p>'; return; }
+    if (!items.length) { lib.innerHTML = '<p class="hint">No images or models yet.</p>'; return; }
     for (const it of items) {
       const d = document.createElement('div'); d.className = 'thumb';
-      d.innerHTML = `<img src="/${esc(it.path)}" alt="" loading="lazy"><div class="meta"><span title="${esc(it.name)}">${esc(it.name)}</span><button class="del" title="Delete file">✕</button></div>`;
-      d.querySelector('img').onclick = () => useImage(it.path);
+      const mb = (it.size / 1048576).toFixed(1) + ' MB';
+      const face = it.kind === 'model'
+        ? `<div class="model-tile" title="3D model, ${mb}"><b>3D</b><small>STL · ${mb}</small></div>`
+        : `<img src="/${esc(it.path)}" alt="" loading="lazy">`;
+      d.innerHTML = `${face}<div class="meta"><span title="${esc(it.name)}">${esc(it.name)}</span><button class="del" title="Delete file">✕</button></div>`;
+      d.firstElementChild.onclick = () => useImage(it.path);
       d.querySelector('.del').onclick = async () => {
         const used = doc && doc.documentElement.innerHTML.includes(it.name);
         if (!confirm(`Delete ${it.name}?${used ? '\n\nIt is used on this page, which would show a broken image.' : ''}\n\nA copy is kept in _admin/backups.`)) return;
@@ -762,6 +809,19 @@
 
   function useImage(path) {
     if (!doc) return;
+    if (isModel(path)) {
+      const mt = modelTarget();
+      if (replacing && mt) {
+        const fresh = mt.cloneNode(false);
+        fresh.setAttribute('src', rel(path));
+        mt.replaceWith(fresh);
+        replacing = false; record(); select(fresh); toast('Model replaced.');
+        return;
+      }
+      replacing = false;
+      insertHTML(mediaHTML(path), $('#insert-where').value);
+      return;
+    }
     const target = imgTarget();
     if (replacing && target) {
       target.setAttribute('src', rel(path));
@@ -770,12 +830,56 @@
       return;
     }
     replacing = false;
-    insertHTML(imageHTML(path), $('#insert-where').value);
+    insertHTML(mediaHTML(path), $('#insert-where').value);
   }
 
   const drop = $('#drop');
   $('#pick-files').onclick = () => $('#file-input').click();
   $('#file-input').onchange = async e => { const p = await upload(e.target.files); e.target.value = ''; if (p.length === 1 && doc) useImage(p[0]); };
+  $('#model-replace').onclick = () => { replacing = true; openTab('images'); toast('Pick or upload an .stl model to swap it in.'); };
+  const modelAttr = (name, value, fallback) => {
+    const v = modelTarget(); if (!v) return;
+    const fresh = v.cloneNode(false);
+    value === fallback ? fresh.removeAttribute(name) : fresh.setAttribute(name, value);
+    v.replaceWith(fresh);   // rebuilds the preview with the new setting
+    record(); select(sel === v ? fresh : sel);
+  };
+  // colour and lighting update the preview live, without re-loading the model
+  const setLive = (name, value, fallback) => {
+    const v = modelTarget(); if (!v) return;
+    String(value) === String(fallback) ? v.removeAttribute(name) : v.setAttribute(name, value);
+  };
+  $('#model-color').oninput = e => setLive('color', e.target.value, '#e9e5dc');
+  $('#model-color').onchange = () => record();
+  const LIGHT_PRESETS = {
+    Daylight:      { 'light-color': '#ffefd8', 'light-intensity': 2.7, 'light-direction': 295, 'light-height': 41, ambient: 0.7,  shadow: 0.26 },
+    'Golden hour': { 'light-color': '#ffb46e', 'light-intensity': 2.6, 'light-direction': 270, 'light-height': 12, ambient: 0.45, shadow: 0.34 },
+    Overcast:      { 'light-color': '#eef2f7', 'light-intensity': 0.9, 'light-direction': 300, 'light-height': 70, ambient: 1.45, shadow: 0.1 },
+    Studio:        { 'light-color': '#ffffff', 'light-intensity': 3.4, 'light-direction': 315, 'light-height': 35, ambient: 0.25, shadow: 0.38 },
+    Moonlight:     { 'light-color': '#a9bcff', 'light-intensity': 1.1, 'light-direction': 240, 'light-height': 30, ambient: 0.22, shadow: 0.3 },
+  };
+  const lightInputs = $$('[data-light]');
+  const showLight = v => lightInputs.forEach(inp => {
+    inp.value = v?.getAttribute(inp.dataset.light) ?? inp.dataset.def;
+    inp.nextElementSibling.textContent = inp.type === 'color' ? '' : inp.value;
+  });
+  lightInputs.forEach(inp => {
+    inp.oninput = () => { setLive(inp.dataset.light, inp.value, inp.dataset.def); showLight(modelTarget()); };
+    inp.onchange = () => record();
+  });
+  $('#light-preset').onchange = e => {
+    const p = LIGHT_PRESETS[e.target.value]; e.target.value = '';
+    if (!p || !modelTarget()) return;
+    lightInputs.forEach(inp => setLive(inp.dataset.light, p[inp.dataset.light], inp.dataset.def));
+    showLight(modelTarget()); record();
+  };
+  $('#light-reset').onclick = () => {
+    const v = modelTarget(); if (!v) return;
+    lightInputs.forEach(inp => v.removeAttribute(inp.dataset.light));
+    showLight(v); record();
+  };
+  $('#model-up').onchange = e => modelAttr('up', e.target.value, 'z');
+  $('#model-spin').onchange = e => modelAttr('spin', e.target.checked ? 'on' : 'off', 'on');
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', async e => { e.preventDefault(); drop.classList.remove('over'); await upload(e.dataTransfer.files); });

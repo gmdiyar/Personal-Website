@@ -471,3 +471,75 @@ body[data-side="personal"] .menu-btn { display: none; }
   #personal .section { padding-top: 56px; }
   #personal .section h2 { font-size: 34px; }
 }
+
+/* ==========================================================================
+   3D MODELS (js/stl-viewer.js)
+   <figure class="model"><stl-viewer src="…stl"></stl-viewer><figcaption>…</figcaption></figure>
+   ========================================================================== */
+stl-viewer { display: block; --model-color: #e9e5dc; }
+.stl-stage {
+  position: relative; aspect-ratio: 4 / 3; overflow: hidden;
+  background: radial-gradient(circle at 50% 38%, #ffffff 0%, var(--wash) 75%);
+  border: var(--line) solid var(--hair);
+}
+.stl-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; opacity: 0; transition: opacity .4s; }
+.stl-stage canvas.grabbing { cursor: grabbing; }
+.stl-stage.ready canvas { opacity: 1; }
+.stl-status {
+  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px;
+  color: var(--ink-3); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; pointer-events: none; text-align: center; padding: 16px;
+}
+.stl-stage.ready .stl-status { display: none; }
+.stl-progress { display: block; width: 120px; height: var(--line); background: var(--hair); }
+.stl-progress b { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.stl-stage.failed .stl-progress { display: none; }
+/* small icon controls tucked into the frame's corner; faint until you reach for them */
+.stl-tools {
+  position: absolute; right: 8px; bottom: 8px; display: flex; gap: 2px;
+  opacity: .35; transition: opacity .2s;
+}
+.stl-stage:hover .stl-tools, .stl-tools:focus-within, .stl-tools .on { opacity: 1; }
+.stl-stage:not(.ready) .stl-tools { display: none; }
+.stl-tools button {
+  width: 26px; height: 26px; display: grid; place-items: center; padding: 0; cursor: pointer;
+  border: 0; border-radius: 50%; background: transparent; color: var(--ink-2);
+}
+.stl-tools button:hover, .stl-tools button.on { background: rgba(255,255,255,.85); color: var(--accent); }
+.stl-tools svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the lighting panel */
+.stl-light {
+  position: absolute; right: 8px; bottom: 40px; width: 200px; margin: 0;
+  display: grid; gap: 6px; padding: 10px 12px 10px;
+  background: rgba(255,255,255,.94); border: var(--line) solid var(--hair);
+  font-size: 11px; color: var(--ink-2); box-shadow: 0 6px 24px rgba(0,0,0,.06);
+}
+.stl-light[hidden] { display: none; }
+.stl-light label { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 8px; }
+.stl-light input[type=range] { width: 100%; accent-color: var(--accent); height: 14px; margin: 0; }
+.stl-light input[type=color] { width: 100%; height: 18px; padding: 0; border: var(--line) solid var(--hair); background: none; }
+.stl-presets { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 2px; }
+.stl-presets button, .stl-light-reset {
+  border: var(--line) solid var(--hair); background: #fff; color: var(--ink-2); cursor: pointer;
+  font-size: 10px; letter-spacing: .04em; padding: 2px 6px;
+}
+.stl-presets button:hover, .stl-light-reset:hover { border-color: var(--accent); color: var(--accent); }
+.stl-light-reset { justify-self: start; margin-top: 2px; }
+stl-viewer:fullscreen { background: #ffffff; padding: 20px; display: flex; flex-direction: column; }
+stl-viewer:fullscreen .stl-stage { aspect-ratio: auto; flex: 1; }
+
+/* before the script runs (and inside the editor): a labelled placeholder */
+stl-viewer:not(:defined) {
+  display: grid; place-items: center; aspect-ratio: 4 / 3; background: var(--wash);
+  border: var(--line) dashed var(--ink-3); color: var(--ink-3); font-size: 12px; letter-spacing: .12em; text-align: center; padding: 16px;
+}
+stl-viewer:not(:defined)::before { content: '3D model \2014  ' attr(src); }
+
+figure.model { margin: 22px 0; }
+.sculptures figure.model { margin: 0; }
+figure.model figcaption { text-align: center; }
+
+/* the Sculptures section: models side by side, square stages */
+.sculptures { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 28px 24px; }
+.sculptures .stl-stage, .sculptures stl-viewer:not(:defined) { aspect-ratio: 1 / 1; }
+.sculptures figcaption { font-size: 16px; color: var(--ink); letter-spacing: .02em; margin-top: 12px; }

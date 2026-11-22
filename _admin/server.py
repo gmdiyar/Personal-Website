@@ -41,7 +41,10 @@ TOKEN = secrets.token_urlsafe(32)
 
 TEXT_EXT = {".html", ".css", ".js", ".json", ".txt", ".md", ".svg"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".svg", ".ico"}
-MAX_UPLOAD = 60 * 1024 * 1024
+MODEL_EXT = {".stl"}
+MEDIA_EXT = IMAGE_EXT | MODEL_EXT
+MAX_UPLOAD = 95 * 1024 * 1024   # GitHub refuses files over 100 MB
+mimetypes.add_type("model/stl", ".stl")
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 SKIP_DIRS = {".git", "_admin", "node_modules"}
 
@@ -197,8 +200,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return []
         items = []
         for fn in sorted(os.listdir(UPLOAD_DIR), key=lambda n: -os.path.getmtime(os.path.join(UPLOAD_DIR, n))):
-            if os.path.splitext(fn)[1].lower() in IMAGE_EXT:
-                items.append({"name": fn, "path": f"assets/uploads/{fn}", "size": os.path.getsize(os.path.join(UPLOAD_DIR, fn))})
+            ext = os.path.splitext(fn)[1].lower()
+            if ext in MEDIA_EXT:
+                items.append({"name": fn, "path": f"assets/uploads/{fn}", "size": os.path.getsize(os.path.join(UPLOAD_DIR, fn)),
+                              "kind": "model" if ext in MODEL_EXT else "image"})
         return items
 
     def do_HEAD(self):
@@ -234,8 +239,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self.send_json({"ok": True})
             if url.path == "/__api/upload":
                 base, ext = safe_name(q.get("name", [""])[0])
-                if ext not in IMAGE_EXT:
-                    return self.fail(400, "images only: " + ", ".join(sorted(IMAGE_EXT)))
+                if ext not in MEDIA_EXT:
+                    return self.fail(400, "images or .stl models only: " + ", ".join(sorted(MEDIA_EXT)))
                 data = self.body(MAX_UPLOAD)
                 os.makedirs(UPLOAD_DIR, exist_ok=True)
                 name, i = base + ext, 2

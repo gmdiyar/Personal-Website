@@ -105,3 +105,16 @@ details[open] > summary { margin-bottom: 6px; }
   padding: 8px 14px; border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.2); z-index: 100;
 }
 .toast.err { background: var(--red); }
+
+.thumb .model-tile {
+  aspect-ratio: 4 / 3; display: grid; place-content: center; justify-items: center; gap: 2px; cursor: pointer;
+  background: radial-gradient(circle at 50% 40%, #fff, #e8e7e1); color: var(--muted);
+}
+.thumb .model-tile b { font-size: 22px; color: var(--text); letter-spacing: .04em; }
+.thumb .model-tile small { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; }
+
+.light-grid { display: grid; grid-template-columns: 70px 1fr 40px; gap: 6px 8px; align-items: center; margin: 6px 0; }
+.light-grid span { color: var(--muted); font-size: 12px; }
+.light-grid input[type=range] { width: 100%; accent-color: var(--blue); }
+.light-grid input[type=color] { width: 100%; }
+.light-grid output { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); text-align: right; }
