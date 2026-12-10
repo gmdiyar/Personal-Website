@@ -27,6 +27,8 @@
     <button id="undo" title="Undo (Ctrl+Z)">↶</button>
     <button id="redo" title="Redo (Ctrl+Shift+Z)">↷</button>
     <label class="check" title="Outline empty containers so you can select and fill them"><input type="checkbox" id="guides" checked> Guides</label>
+    <label class="check" title="Sizes and spacing snap to an 8 px grid (hold Shift while resizing for free sizes)"><input type="checkbox" id="snap" checked> Snap</label>
+    <label class="check" title="Show the 8 px grid over the page"><input type="checkbox" id="gridlines"> Grid</label>
     <a class="btn" id="view-live" href="/" target="_blank" rel="noopener">View site ↗</a>
     <span id="status" class="status">Saved</span>
     <button id="save" class="primary" title="Save (Ctrl+S)">Save</button>
@@ -50,7 +52,12 @@
 
     <!-- ELEMENT -->
     <section class="tab" id="tab-element">
-      <p class="hint" id="no-sel">Click anything on the page to select it. Double-click text to edit it in place.</p>
+      <div id="no-sel" class="hint">
+        <p><strong>Click</strong> anything on the page to select it.</p>
+        <p><strong>Double-click</strong> text to type into it.</p>
+        <p><strong>Drag</strong> anything to move it: a blue line shows where it will land, and the page closes up behind it.</p>
+        <p><strong>Drag the blue corner</strong> of a selected picture or box to resize it.</p>
+      </div>
       <div id="sel-ui" hidden>
         <div class="crumbs" id="crumbs"></div>
 
@@ -64,6 +71,42 @@
           <button id="act-copy" title="Copy">Copy</button>
           <button id="act-del" class="danger" title="Delete (Del)">Delete</button>
         </div>
+        <div class="listbox" id="list-box" hidden>
+          <div class="listhead"><strong>List item</strong><span id="list-pos" class="muted"></span></div>
+          <div class="row wrap">
+            <button id="li-up" title="Move this item up">↑ Up</button>
+            <button id="li-down" title="Move this item down">↓ Down</button>
+            <button id="li-add" title="Add a copy below and start editing it">+ Add item</button>
+            <button id="li-del" class="danger" title="Remove the whole item; the list closes up">Remove item</button>
+            <button id="li-select" class="linkish" title="Select the whole item">Select whole item</button>
+          </div>
+        </div>
+
+        <div class="listbox iconbox" id="icon-box" hidden>
+          <div class="listhead"><strong>Icon link</strong><span class="muted">a logo that is a button</span></div>
+          <label class="field">Goes to
+            <input type="text" id="icon-href" placeholder="https://github.com/yourname" spellcheck="false">
+          </label>
+          <p class="hint">A web address, or an email address (it becomes a mail link).</p>
+          <label class="field">Name (read aloud and shown on hover)
+            <input type="text" id="icon-label">
+          </label>
+          <label class="check"><input type="checkbox" id="icon-newtab"> Open in a new tab</label>
+          <div class="field">Icon</div>
+          <div class="iconpick" id="icon-pick"></div>
+          <div class="field">Size (whole row)</div>
+          <div class="chips">
+            <button data-icon-size="">Auto</button><button data-icon-size="18px">18</button><button data-icon-size="24px">24</button><button data-icon-size="32px">32</button><button data-icon-size="40px">40</button><button data-icon-size="48px">48</button>
+          </div>
+          <details>
+            <summary>Use your own SVG</summary>
+            <p class="hint">Choose an .svg file, or paste SVG code (from &lt;svg to &lt;/svg&gt;). Scripts are stripped out.</p>
+            <label class="btn filebtn">Choose .svg file… <input type="file" id="icon-file" accept=".svg,image/svg+xml" hidden></label>
+            <textarea id="icon-svg" rows="4" spellcheck="false" placeholder="<svg viewBox=&quot;0 0 24 24&quot;>…</svg>"></textarea>
+            <button id="icon-own">Use this SVG</button>
+          </details>
+        </div>
+
         <div class="row wrap" id="paste-row" hidden>
           <span class="muted">Paste:</span>
           <button data-paste="before">Before</button>
@@ -132,23 +175,36 @@
         </details>
 
         <details open>
-          <summary>Position &amp; size</summary>
-          <div class="row wrap">
-            <button id="move-mode" title="Drag the selected element anywhere">✥ Drag to place</button>
-            <button id="reset-pos" title="Remove drag offsets">Reset position</button>
+          <summary>Size &amp; spacing</summary>
+          <div class="chips" data-chip-group="width"><span>Width</span>
+            <button data-chip="width" data-val="">Auto</button><button data-chip="width" data-val="25%">¼</button><button data-chip="width" data-val="33.333%">⅓</button><button data-chip="width" data-val="50%">½</button><button data-chip="width" data-val="66.666%">⅔</button><button data-chip="width" data-val="75%">¾</button><button data-chip="width" data-val="100%">Full</button>
           </div>
-          <div class="row wrap">
-            <button data-float="left">Float left</button>
-            <button data-float="none">No float</button>
-            <button data-float="right">Float right</button>
-            <button data-align="center">Center block</button>
+          <div class="chips"><span>Place</span>
+            <button data-place="none">Normal</button><button data-place="center">Centred</button><button data-place="float-left">Left, text wraps</button><button data-place="float-right">Right, text wraps</button>
           </div>
-          <div class="grid2" id="style-layout"></div>
+          <div class="chips"><span>Space above</span>
+            <button data-chip="margin-top" data-val="">Auto</button><button data-chip="margin-top" data-val="0px">0</button><button data-chip="margin-top" data-val="8px">8</button><button data-chip="margin-top" data-val="16px">16</button><button data-chip="margin-top" data-val="24px">24</button><button data-chip="margin-top" data-val="32px">32</button><button data-chip="margin-top" data-val="48px">48</button><button data-chip="margin-top" data-val="64px">64</button>
+          </div>
+          <div class="chips"><span>Space below</span>
+            <button data-chip="margin-bottom" data-val="">Auto</button><button data-chip="margin-bottom" data-val="0px">0</button><button data-chip="margin-bottom" data-val="8px">8</button><button data-chip="margin-bottom" data-val="16px">16</button><button data-chip="margin-bottom" data-val="24px">24</button><button data-chip="margin-bottom" data-val="32px">32</button><button data-chip="margin-bottom" data-val="48px">48</button><button data-chip="margin-bottom" data-val="64px">64</button>
+          </div>
+          <div class="chips"><span>Inner space</span>
+            <button data-chip="padding" data-val="">Auto</button><button data-chip="padding" data-val="0px">0</button><button data-chip="padding" data-val="8px">8</button><button data-chip="padding" data-val="16px">16</button><button data-chip="padding" data-val="24px">24</button><button data-chip="padding" data-val="32px">32</button><button data-chip="padding" data-val="48px">48</button>
+          </div>
+          <div class="chips"><span>Text</span>
+            <button data-chip="text-align" data-val="">Auto</button><button data-chip="text-align" data-val="left">Left</button><button data-chip="text-align" data-val="center">Centre</button><button data-chip="text-align" data-val="right">Right</button>
+          </div>
+          <p class="hint">Spacing is in pixels on an 8 px scale. In the exact-value boxes below, ↑ and ↓ step a number by 4 (Shift: 16).</p>
         </details>
 
-        <details open>
+        <details>
           <summary>Typography &amp; colour</summary>
           <div class="grid2" id="style-type"></div>
+        </details>
+
+        <details>
+          <summary>Exact layout values</summary>
+          <div class="grid2" id="style-layout"></div>
         </details>
 
         <details>
@@ -248,6 +304,9 @@
       <label class="field">Browser tab title<input type="text" id="pg-title"></label>
       <label class="field">Description (for search engines)<textarea id="pg-desc" rows="3"></textarea></label>
       <label class="field">Language code<input type="text" id="pg-lang"></label>
+      <h4>Tidy up</h4>
+      <p class="hint">Clears leftover offsets that push things out of place, and stray separators or empty lines left in lists.</p>
+      <div class="row"><button id="tidy">Tidy up layout</button></div>
       <h4>New page</h4>
       <label class="field">File name<input type="text" id="np-name" placeholder="e.g. notes/chapter-1.html"></label>
       <div class="row">

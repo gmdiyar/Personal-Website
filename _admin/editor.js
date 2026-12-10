@@ -19,7 +19,6 @@
   let originalSide = null;   // body[data-side] as written in the file
   let viewSide = 'general';
   let clip = null;           // cut/copied HTML
-  let moveMode = false;
   let justMoved = false;
   let replacing = false;     // next library click swaps the selected image
   let dirty = false;
@@ -43,7 +42,10 @@
       min-height: 30px; outline: 1px dashed #9ca3af !important; outline-offset: -1px;
       background-image: repeating-linear-gradient(45deg, rgba(37,99,235,.06) 0 8px, transparent 8px 16px) !important;
     }
-    body.admin-moving, body.admin-moving * { cursor: move !important; user-select: none !important; }
+    .admin-sel { cursor: grab; }
+    body.admin-dragmode, body.admin-dragmode * { cursor: grabbing !important; user-select: none !important; }
+    body.admin-nodrop, body.admin-nodrop * { cursor: not-allowed !important; }
+    .admin-dragging, .admin-dragging * { opacity: .35 !important; pointer-events: none !important; }
   `;
 
   // ======================================================================
@@ -128,6 +130,8 @@
     markEmpty();
     renderInspector();
     fillPageTab();
+    showGrid();
+    placeHandle();
     doc.defaultView.scrollTo(0, scrollY);
   }
 
@@ -141,6 +145,7 @@
     await renderDoc(text);
     await loadTheme();
     past = [snapshot()]; future = [];
+    frameSig = frameSignature();
     themeDirty = false; setDirty(false);
     $('#page-select').value = path;
     $('#view-live').href = '/' + path;
@@ -151,7 +156,7 @@
     root.querySelectorAll('[data-admin]').forEach(n => n.remove());
     root.querySelectorAll('stl-viewer').forEach(v => { v.innerHTML = ''; });
     for (const el of [root, ...root.querySelectorAll('*')]) {
-      el.classList.remove('admin-sel', 'admin-hover', 'admin-empty', 'admin-moving');
+      el.classList.remove('admin-sel', 'admin-hover', 'admin-empty', 'admin-moving', 'admin-dragging');
       if (el.getAttribute('class') === '') el.removeAttribute('class');
       if (el.getAttribute('style') === '') el.removeAttribute('style');
       el.removeAttribute('contenteditable');
@@ -203,7 +208,23 @@
     };
   }
 
+  // the frame's shape: which children the body, the two sides and the top bar hold, in order
+  let frameSig = '';
+  function frameSignature() {
+    if (!doc || !doc.body) return '';
+    return [doc.body, ...doc.querySelectorAll('.main, .spine, .spine-tabs')].map(p =>
+      [...p.children].filter(k => !k.hasAttribute('data-admin'))
+        .map(k => k.tagName + '#' + (k.id || '') + '.' + [...k.classList].filter(c => !c.startsWith('admin-')).join('.')).join('|')
+    ).join('\n');
+  }
+
   function record() {
+    if (frameSig && past.length && frameSignature() !== frameSig) {
+      restore(past[past.length - 1]);
+      toast('That would have broken the page frame (the columns or the top bar), so it was undone.', true);
+      return false;
+    }
+    setTimeout(placeHandle, 0);
     past.push(snapshot());
     if (past.length > 150) past.shift();
     future = [];
@@ -222,7 +243,8 @@
     s.attrs.forEach(([n, v]) => doc.body.setAttribute(n, v));
     if (doc.getElementById('general')) applySide(viewSide);
     sel = null; hoverEl = null;
-    markEmpty(); renderInspector(); fillPageTab();
+    frameSig = frameSignature();
+    markEmpty(); renderInspector(); fillPageTab(); placeHandle();
     setDirty(true);
   }
   function undo() { if (past.length > 1) { future.push(past.pop()); restore(past[past.length - 1]); } }
@@ -255,7 +277,8 @@
   function pick(t) {
     if (t && t.nodeType !== 1) t = t.parentElement;
     if (!t || t === doc.documentElement) return doc.body;
-    return t.closest('stl-viewer') || t.closest('svg') || t;
+    if (t.closest('[data-admin]')) return doc.body;
+    return t.closest('stl-viewer') || t.closest('a.icon-link') || t.closest('svg') || t;
   }
 
   function hover(el) {
@@ -265,20 +288,24 @@
   }
 
   function select(el) {
+    if (el && !el.isConnected) el = null;
     if (editing && editing !== el) finishEdit();
     if (sel) sel.classList.remove('admin-sel');
     sel = el && el !== doc.documentElement ? el : null;
     if (sel) { sel.classList.remove('admin-hover'); sel.classList.add('admin-sel'); }
     renderInspector();
+    placeHandle();
   }
 
   function startEdit(el) {
     if (!el || VOID.test(el.tagName) || el.tagName === 'svg' || el === doc.body) return;
+    if (el.matches('a.icon-link')) { select(el); openTab('element'); $('#icon-href').focus(); return; }
     if (editing && editing !== el) finishEdit();
     select(el);
     editing = el; editStart = el.innerHTML;
     el.setAttribute('contenteditable', 'true');
     el.focus();
+    placeHandle();
   }
 
   function finishEdit() {
@@ -291,7 +318,7 @@
 
   function wireFrame() {
     const win = doc.defaultView;
-    doc.addEventListener('mouseover', e => { if (!drag) hover(pick(e.target)); });
+    doc.addEventListener('mouseover', e => { if (!drag || !drag.started) hover(pick(e.target)); });
     doc.addEventListener('mouseleave', () => hover(null));
     doc.addEventListener('click', e => {
       if (editing && editing.contains(e.target)) return;
@@ -306,7 +333,9 @@
       if (t.tagName === 'IMG') { select(t); replaceImage(); return; }
       startEdit(t);
     }, true);
-    doc.addEventListener('mousedown', onDragStart, true);
+    doc.addEventListener('mousedown', onPointerDownFrame, true);
+    win.addEventListener('scroll', placeHandle, { passive: true });
+    win.addEventListener('resize', placeHandle);
     doc.addEventListener('keydown', onKey);
     doc.addEventListener('submit', e => e.preventDefault(), true);
     doc.addEventListener('input', () => { if (editing) setDirty(true); });
@@ -339,34 +368,282 @@
     win.addEventListener('beforeunload', e => e.stopImmediatePropagation());
   }
 
-  // drag to place
+  // ======================================================================
+  // moving things: drag to reorder within the page's flow (never free offsets),
+  // resize with a snapped handle, and treat lists as lists
+  // ======================================================================
   let drag = null;
-  function onDragStart(e) {
-    if (!moveMode || !sel || !sel.contains(e.target) || editing || e.button !== 0) return;
+  const STRUCTURAL = (el) => !el || el.nodeType !== 1 || el === doc.body || el === doc.documentElement || el.matches('.main, .side, main.content, .column, .spine, .spine-tabs');
+  // The page's frame: the top bar, the rug strips, and the three columns of each side.
+  // A frame container's own children are fixed; things move only inside a column.
+  const FRAME_PARENT = (p) => !p || p === doc.documentElement || p === doc.body || p.matches('.main, .side, .spine, .spine-tabs');
+  const FRAME_EL = (el) => !el || el.nodeType !== 1 || STRUCTURAL(el) || FRAME_PARENT(el.parentElement)
+    || el.matches('nav.index, aside.right, .divider, .rug, footer.end, .menu-btn, .index-close, .spine [role="tab"], .spine .sep, .spine-end');
+  const REGION = (el) => (el && el.closest ? el.closest('nav.index, main.content, aside.right') : null);
+  const FRAME_MSG = 'That is part of the page frame (the columns, top bar and rugs), so it stays put. Change it in the Code tab if you really mean to.';
+  const isInline = (el) => (doc.defaultView.getComputedStyle(el).display || '').startsWith('inline');
+  const sigOf = (el) => el.tagName + '.' + ([...el.classList].filter(c => !c.startsWith('admin-'))[0] || '');
+  const LIST_CLASSES = ['gallery', 'sculptures', 'forms', 'paths', 'lab', 'toc', 'secs', 'index-links', 'glosses', 'now', 'toc-local', 'readers', 'conventions', 'sub', 'index', 'icon-links'];
+
+  function dominantSig(p) {
+    const counts = {};
+    [...p.children].filter(k => !k.hasAttribute('data-admin')).forEach(k => { const g = sigOf(k); counts[g] = (counts[g] || 0) + 1; });
+    let best = null, n = 0;
+    for (const [g, c] of Object.entries(counts)) if (c > n) { best = g; n = c; }
+    return { sig: best, count: n };
+  }
+  function isListContainer(p) {
+    if (!p || p.nodeType !== 1 || p === doc.body) return false;
+    if (/^(UL|OL|DL)$/.test(p.tagName)) return true;
+    const d = dominantSig(p);
+    if (LIST_CLASSES.some(c => p.classList.contains(c))) return d.count >= 1;
+    return d.count >= 3 || (d.count >= 2 && /flex|grid/.test(doc.defaultView.getComputedStyle(p).display));
+  }
+  // the list entry an element belongs to (an <li>, or one of a run of look-alike siblings)
+  function listItemOf(el) {
+    let depth = 0;
+    for (let n = el; n && n !== doc.body && depth < 4; n = n.parentElement, depth++) {
+      if (FRAME_EL(n)) return null;
+      if (n.tagName === 'LI') return n;
+      const p = n.parentElement;
+      if (STRUCTURAL(n) || n.tagName === 'SECTION' || !isListContainer(p)) continue;
+      if (/^(UL|OL|DL)$/.test(p.tagName) || sigOf(n) === dominantSig(p).sig) return n;
+    }
+    return null;
+  }
+  // the only thing inside a list entry stands for the entry (drag or delete the whole <li>)
+  const promote = (el) => {
+    const p = el && el.parentElement;
+    return p && p.tagName === 'LI' && p.children.length === 1 && p.textContent.trim() === el.textContent.trim() ? p : el;
+  };
+  const itemSiblings = (it) => [...it.parentElement.children].filter(k => (it.tagName === 'LI' ? k.tagName === 'LI' : sigOf(k) === sigOf(it)));
+
+  // separators that are elements (old-style dividers) never pile up or dangle
+  const isSep = (n) => n && n.nodeType === 1 && !n.hasAttribute('data-admin') && n.matches('.dash.thin, .sep');
+  function tidySeparators(parent) {
+    if (!parent || parent.nodeType !== 1 || parent === doc.documentElement) return;
+    let prevSep = true;
+    [...parent.children].filter(k => !k.hasAttribute('data-admin')).forEach(k => {
+      if (isSep(k)) { if (prevSep) k.remove(); else prevSep = true; } else prevSep = false;
+    });
+    const rest = [...parent.children].filter(k => !k.hasAttribute('data-admin'));
+    for (let i = rest.length - 1; i >= 0 && isSep(rest[i]); i--) rest[i].remove();
+  }
+
+  // editor-only layers that live beside <body>, so undo never touches them
+  function overlay(id) {
+    let e = doc.getElementById(id);
+    if (!e) { e = doc.createElement('div'); e.id = id; e.setAttribute('data-admin', ''); e.setAttribute('aria-hidden', 'true'); doc.documentElement.append(e); }
+    return e;
+  }
+
+  function flowIsRow(el) {
+    const p = el.parentElement; if (!p) return false;
+    const cs = doc.defaultView.getComputedStyle(p);
+    if (cs.display.includes('flex')) return !cs.flexDirection.startsWith('column');
+    if (cs.display.includes('grid')) return cs.gridTemplateColumns.split(' ').filter(Boolean).length > 1;
+    if (cs.columnCount && cs.columnCount !== 'auto' && +cs.columnCount > 1) return false;
+    return isInline(el);
+  }
+
+  // where would the dragged element land if dropped at (x, y)?
+  function dropTarget(x, y) {
+    const d = rawDropTarget(x, y);
+    if (!d) return null;
+    const parent = d.where === 'inside' ? d.ref : d.ref.parentElement;
+    const home = REGION(drag.el);
+    // never into the frame itself, and never out of the column it lives in
+    if (!home || FRAME_PARENT(parent) || REGION(d.where === 'inside' ? d.ref : parent) !== home) return { invalid: true };
+    return d;
+  }
+
+  function rawDropTarget(x, y) {
+    const el = drag.el;
+    let t = pick(doc.elementFromPoint(x, y));
+    if (!t || t === doc.documentElement || el.contains(t)) return null;
+    // a list entry stays a list entry: snap to entries of the same kind
+    if (listItemOf(el) === el) {
+      let n = t;
+      while (n && n !== doc.body && !(listItemOf(n) === n && (n.tagName === 'LI' ? el.tagName === 'LI' : sigOf(n) === sigOf(el))) && n.parentElement !== el.parentElement) n = n.parentElement;
+      if (n && n !== doc.body) t = n;
+      else if (el.tagName === 'LI') return null;
+    }
+    if (t.classList.contains('admin-empty') && !VOID.test(t.tagName)) return { ref: t, where: 'inside' };
+    // a block dragged over a list lands before or after the whole list, never inside one of its entries
+    if (el.tagName !== 'LI' && !el.closest('li') && t.closest('li')) t = t.closest('li').closest('ul, ol') || t;
+    if (!isInline(el)) while (t && t !== doc.body && isInline(t) && !STRUCTURAL(t.parentElement)) t = t.parentElement;
+    // over a container's empty margin: snap to its nearest child (repeat through nested frame/columns)
+    for (let guard = 0; guard < 5 && t && (STRUCTURAL(t) || t.matches('nav.index, aside.right')); guard++) {
+      const kids = [...t.children].filter(k => !k.hasAttribute('data-admin') && k !== el && k.getClientRects().length);
+      if (!kids.length) return { ref: t, where: 'inside' };
+      let best = null, bd = Infinity;
+      for (const k of kids) {
+        const r = k.getBoundingClientRect();
+        const dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+        const dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+        if (dy * 2 + dx < bd) { bd = dy * 2 + dx; best = k; }
+      }
+      t = best;
+    }
+    if (!t || t === el || el.contains(t)) return null;
+    const r = t.getBoundingClientRect(), row = flowIsRow(t);
+    const before = row ? x < r.left + r.width / 2 : y < r.top + r.height / 2;
+    return { ref: t, where: before ? 'before' : 'after', row };
+  }
+
+  function showDrop(d) {
+    const ind = overlay('admin-drop');
+    if (!d) { ind.style.display = 'none'; return; }
+    const r = d.ref.getBoundingClientRect();
+    const base = 'position:fixed;z-index:2147483646;pointer-events:none;display:block;border-radius:2px;';
+    if (d.where === 'inside') ind.style.cssText = base + `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${Math.max(r.height, 28)}px;outline:2px dashed #2563eb;outline-offset:-2px;background:rgba(37,99,235,.10)`;
+    else if (d.row) ind.style.cssText = base + `left:${(d.where === 'before' ? r.left : r.right) - 2}px;top:${r.top}px;width:4px;height:${r.height}px;background:#2563eb;box-shadow:0 0 0 2px rgba(255,255,255,.85)`;
+    else ind.style.cssText = base + `left:${r.left}px;top:${(d.where === 'before' ? r.top : r.bottom) - 2}px;width:${r.width}px;height:4px;background:#2563eb;box-shadow:0 0 0 2px rgba(255,255,255,.85)`;
+  }
+
+  function onPointerDownFrame(e) {
+    if (e.button !== 0 || editing) return;
+    if (e.target.id === 'admin-handle') return;
+    const t = pick(e.target);
+    if (!t || t === doc.body) return;
+    const el = promote(sel && sel !== doc.body && sel.contains(t) ? sel : t);
+    if (FRAME_EL(el)) return;
     e.preventDefault();
-    const cs = doc.defaultView.getComputedStyle(sel);
-    if (cs.position === 'static') sel.style.position = 'relative';
-    drag = { x: e.clientX, y: e.clientY, l: parseFloat(sel.style.left) || 0, t: parseFloat(sel.style.top) || 0, moved: false };
-    doc.body.classList.add('admin-moving');
-    const mm = ev => {
-      const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
-      if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
-      sel.style.left = Math.round(drag.l + dx) + 'px';
-      sel.style.top = Math.round(drag.t + dy) + 'px';
+    drag = { el, sx: e.clientX, sy: e.clientY, started: false, drop: null };
+    doc.addEventListener('mousemove', onDragMove);
+    doc.addEventListener('mouseup', onDragEnd);
+  }
+  function onDragMove(e) {
+    if (!drag) return;
+    if (!drag.started) {
+      if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < 6) return;
+      drag.started = true; hover(null);
+      drag.el.classList.add('admin-dragging');
+      doc.body.classList.add('admin-dragmode');
+      placeHandle();
+    }
+    const d = dropTarget(e.clientX, e.clientY);
+    drag.drop = d && !d.invalid ? d : null;
+    showDrop(drag.drop);
+    const no = overlay('admin-nodrop');
+    doc.body.classList.toggle('admin-nodrop', !!(d && d.invalid));
+    no.style.cssText = d && d.invalid
+      ? `position:fixed;z-index:2147483647;left:${e.clientX + 14}px;top:${e.clientY + 12}px;padding:3px 8px;background:#b42318;color:#fff;font:600 12px/1.2 system-ui,sans-serif;border-radius:4px;pointer-events:none;display:block`
+      : 'display:none';
+    no.textContent = 'Can’t drop here';
+    const win = doc.defaultView, edge = 56;
+    if (e.clientY < edge) win.scrollBy(0, -16); else if (e.clientY > win.innerHeight - edge) win.scrollBy(0, 16);
+  }
+  function endDragUI() {
+    doc.removeEventListener('mousemove', onDragMove);
+    doc.removeEventListener('mouseup', onDragEnd);
+    if (drag) drag.el.classList.remove('admin-dragging');
+    doc.body.classList.remove('admin-dragmode', 'admin-nodrop');
+    showDrop(null);
+    overlay('admin-nodrop').style.display = 'none';
+  }
+  function onDragEnd() {
+    const d = drag; endDragUI(); drag = null;
+    if (!d || !d.started) return;
+    justMoved = true; setTimeout(() => { justMoved = false; }, 60);
+    if (!d.drop) { placeHandle(); return; }
+    const el = d.el, from = el.parentElement;
+    if (el.style.position === 'relative') ['position', 'left', 'top', 'right', 'bottom'].forEach(p => el.style.removeProperty(p));
+    if (d.drop.where === 'inside') d.drop.ref.append(el); else d.drop.ref[d.drop.where](el);
+    tidySeparators(from); tidySeparators(el.parentElement);
+    record(); select(el);
+  }
+  function cancelDrag() { endDragUI(); drag = null; placeHandle(); }
+
+  // ---------- resizing with a snapped corner handle ----------
+  // a picture in a frame is sized and placed as one: the <figure>, not the <img> inside it
+  const boxTarget = () => (sel && sel.tagName === 'IMG' && sel.parentElement && sel.parentElement.tagName === 'FIGURE' ? sel.parentElement : sel);
+  function resizeTarget() {
+    if (!sel || editing || STRUCTURAL(sel)) return null;
+    if (sel.tagName === 'IMG' && sel.parentElement && sel.parentElement.tagName === 'FIGURE') return sel.parentElement;
+    if (/^(IMG|VIDEO|IFRAME|STL-VIEWER)$/.test(sel.tagName)) return sel;
+    if (/^(FIGURE|DIV|ASIDE|BLOCKQUOTE|PRE|TABLE|ARTICLE|UL|OL|P|H1|H2|H3|H4)$/.test(sel.tagName) && !isInline(sel)) return sel;
+    return null;
+  }
+  function placeHandle() {
+    if (!doc || !doc.documentElement) return;
+    const h = overlay('admin-handle');
+    const t = resizeTarget();
+    if (!t || (drag && drag.started) || !t.isConnected) { h.style.display = 'none'; return; }
+    const r = t.getBoundingClientRect();
+    h.style.cssText = `position:fixed;z-index:2147483647;left:${r.right - 9}px;top:${r.bottom - 9}px;width:18px;height:18px;box-sizing:border-box;background:#2563eb;border:2px solid #fff;border-radius:4px;box-shadow:0 1px 5px rgba(0,0,0,.35);cursor:ew-resize;display:block`;
+    h.title = 'Drag to resize (Shift: no snapping)';
+    if (!h._wired) { h._wired = true; h.addEventListener('mousedown', startResize); }
+  }
+  function startResize(e) {
+    e.preventDefault(); e.stopPropagation();
+    const t = resizeTarget(); if (!t) return;
+    const parent = t.parentElement, cs = doc.defaultView.getComputedStyle(parent);
+    const pw = parent.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const startW = t.getBoundingClientRect().width, sx = e.clientX;
+    const badge = overlay('admin-badge');
+    const mm = (ev) => {
+      let pct = ((startW + ev.clientX - sx) / pw) * 100;
+      const step = $('#snap').checked && !ev.shiftKey ? 5 : 1;
+      pct = Math.max(5, Math.min(100, Math.round(pct / step) * step));
+      t.style.width = pct + '%';
+      if (t.tagName === 'IMG') t.style.height = 'auto';
+      const r = t.getBoundingClientRect();
+      badge.style.cssText = `position:fixed;z-index:2147483647;left:${Math.min(r.right + 12, doc.defaultView.innerWidth - 60)}px;top:${r.bottom - 12}px;padding:3px 8px;background:#2563eb;color:#fff;font:600 12px/1.2 system-ui,sans-serif;border-radius:4px;pointer-events:none;display:block`;
+      badge.textContent = pct + '%';
+      placeHandle(); setDirty(true);
     };
     const mu = () => {
       doc.removeEventListener('mousemove', mm); doc.removeEventListener('mouseup', mu);
-      doc.body.classList.remove('admin-moving');
-      if (drag.moved) { justMoved = true; record(); renderInspector(); }
-      drag = null;
+      badge.style.display = 'none';
+      justMoved = true; setTimeout(() => { justMoved = false; }, 60);
+      record(); renderInspector();
     };
     doc.addEventListener('mousemove', mm); doc.addEventListener('mouseup', mu);
+  }
+
+  function showGrid() {
+    if (!doc || !doc.documentElement) return;
+    const g = overlay('admin-grid');
+    g.style.cssText = $('#gridlines').checked
+      ? 'position:fixed;inset:0;z-index:2147483600;pointer-events:none;display:block;background-image:linear-gradient(to right, rgba(37,99,235,.20) 1px, transparent 1px),linear-gradient(to bottom, rgba(37,99,235,.20) 1px, transparent 1px),linear-gradient(to right, rgba(37,99,235,.07) 1px, transparent 1px),linear-gradient(to bottom, rgba(37,99,235,.07) 1px, transparent 1px);background-size:64px 64px,64px 64px,8px 8px,8px 8px'
+      : 'display:none';
+  }
+
+  // ---------- list entries ----------
+  function removeItem(it) {
+    if (FRAME_EL(it)) { toast(FRAME_MSG, true); return; }
+    const sibs = itemSiblings(it), i = sibs.indexOf(it);
+    const next = sibs[i + 1] || sibs[i - 1] || null;
+    const parent = it.parentElement;
+    select(null); it.remove(); tidySeparators(parent); record();
+    if (next && next.isConnected) select(next);
+  }
+  function firstTextLeaf(el) {
+    const w = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
+    const t = w.nextNode();
+    return t ? t.parentElement : null;
+  }
+
+  // ---------- tidy up: leftovers from the old free dragging, stray dividers ----------
+  function tidyLayout() {
+    if (!doc) return;
+    let fixed = 0;
+    doc.body.querySelectorAll('[style]').forEach(el => {
+      const st = el.style;
+      if (st.position === 'relative') { ['position', 'left', 'top', 'right', 'bottom'].forEach(p => st.removeProperty(p)); fixed++; }
+      if (!(el.getAttribute('style') || '').trim()) el.removeAttribute('style');
+    });
+    doc.body.querySelectorAll('*').forEach(el => { if (el.querySelector(':scope > .dash.thin, :scope > .sep')) tidySeparators(el); });
+    record(); renderInspector();
+    toast(fixed ? `Tidied ${fixed} element${fixed > 1 ? 's' : ''}. Save to keep it.` : 'Nothing to tidy: the layout is clean.');
   }
 
   function onKey(e) {
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     if (mod && k === 's') { e.preventDefault(); save(); return; }
+    if (drag && drag.started && e.key === 'Escape') { e.preventDefault(); cancelDrag(); return; }
     if (editing) { if (e.key === 'Escape') { e.preventDefault(); finishEdit(); } return; }
     const t = e.target;
     if (t && (t.matches?.('input, textarea, select') || t.isContentEditable)) return;
@@ -396,6 +673,11 @@
     const first = nodes.find(n => n.nodeType === 1);
     anchor = anchor || sel;
     if (!anchor || anchor === doc.body) { anchor = defaultContainer(); where = 'last'; }
+    if ((where === 'before' || where === 'after') && FRAME_PARENT(anchor.parentElement)) {
+      if (anchor.matches('nav.index, aside.right')) where = 'last';
+      else { anchor = defaultContainer(); where = 'last'; }
+    }
+    if ((where === 'first' || where === 'last') && FRAME_PARENT(anchor)) { anchor = defaultContainer(); where = 'last'; }
     if ((where === 'first' || where === 'last') && VOID.test(anchor.tagName)) where = 'after';
     if (where === 'before') anchor.before(...nodes);
     else if (where === 'after') anchor.after(...nodes);
@@ -408,12 +690,20 @@
 
   const outer = el => cleanTree(el.cloneNode(true)).outerHTML;
   function copySel() { if (!sel || sel === doc.body) return; clip = outer(sel); renderInspector(); toast('Copied. Select a spot, then paste.'); }
-  function cutSel() { if (!sel || sel === doc.body) return; clip = outer(sel); const s = sel; select(null); s.remove(); record(); toast('Cut. Select a spot, then paste.'); }
+  function cutSel() { if (!sel || sel === doc.body) return; if (FRAME_EL(promote(sel))) { toast(FRAME_MSG, true); return; } clip = outer(sel); const s = sel; select(null); s.remove(); record(); toast('Cut. Select a spot, then paste.'); }
   function paste(where) { if (clip) insertHTML(clip, where); }
   function delSel() {
     if (!sel || sel === doc.body) return;
-    const next = sel.nextElementSibling || sel.previousElementSibling || (sel.parentElement !== doc.body ? sel.parentElement : null);
-    const s = sel; select(null); s.remove(); record(); if (next) select(next);
+    const target = promote(sel);
+    if (FRAME_EL(target)) { toast(FRAME_MSG, true); return; }
+    if (listItemOf(target) === target) { removeItem(target); return; }
+    const parent = target.parentElement;
+    const next = target.nextElementSibling || target.previousElementSibling || (parent !== doc.body ? parent : null);
+    // a line break that only separated this from the next line ("link<br>") goes with it
+    let n = target.nextSibling; while (n && n.nodeType === 3 && !n.textContent.trim()) n = n.nextSibling;
+    const brAfter = n && n.nodeType === 1 && n.tagName === 'BR' && isInline(target) ? n : null;
+    select(null); target.remove(); if (brAfter) brAfter.remove(); tidySeparators(parent); record();
+    if (next && next.isConnected && next !== brAfter) select(next);
   }
 
   // ======================================================================
@@ -443,6 +733,9 @@
     ],
   };
   const propInputs = [];
+  const STEP_PROPS = new Set(['width', 'max-width', 'height', 'min-height', 'top', 'left', 'gap', 'margin', 'padding', 'margin-top', 'margin-bottom', 'border-radius', 'font-size', 'letter-spacing', 'line-height']);
+  const SNAP_PX = new Set(['width', 'max-width', 'height', 'min-height', 'gap', 'margin', 'padding', 'margin-top', 'margin-bottom', 'border-radius']);
+  const snapPx = (v) => v.replace(/(-?\d*\.?\d+)px/g, (m, n) => Math.round(parseFloat(n) / 4) * 4 + 'px');
   function buildProps() {
     for (const [box, list] of Object.entries(PROPS)) {
       const host = $('#' + box);
@@ -464,7 +757,23 @@
           pickr.addEventListener('change', () => record());
         }
         inp.addEventListener('input', () => setProp(prop, inp.value));
-        inp.addEventListener('change', () => { record(); refreshRawStyle(); });
+        inp.addEventListener('change', () => {
+          if ($('#snap').checked && SNAP_PX.has(prop)) { inp.value = snapPx(inp.value); setProp(prop, inp.value); }
+          record(); refreshRawStyle(); placeHandle();
+        });
+        if (STEP_PROPS.has(prop)) inp.addEventListener('keydown', (ev) => {
+          if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
+          ev.preventDefault();
+          const dir = ev.key === 'ArrowUp' ? 1 : -1, big = ev.shiftKey;
+          let v = inp.value.trim() || (inp.placeholder || '').trim();
+          if (!/\d/.test(v)) v = '0px';
+          inp.value = v.replace(/(-?\d*\.?\d+)(px|%|rem|em)?/g, (m, num, unit) => {
+            const u = unit || 'px', step = u === 'px' ? (big ? 16 : 4) : u === '%' ? (big ? 10 : 1) : (big ? 1 : 0.25);
+            return Math.round((parseFloat(num) + dir * step) * 100) / 100 + u;
+          });
+          setProp(prop, inp.value); placeHandle();
+          clearTimeout(inp._rec); inp._rec = setTimeout(() => { record(); refreshRawStyle(); }, 500);
+        });
         host.append(l);
         propInputs.push({ prop, inp, pickr });
       }
@@ -497,8 +806,19 @@
     $('#no-sel').hidden = !!sel;
     $('#sel-ui').hidden = !sel;
     $('#paste-row').hidden = !clip;
-    $('#move-mode').classList.toggle('on', moveMode);
     if (!sel) return;
+
+    const item = listItemOf(sel);
+    $('#list-box').hidden = !item;
+    if (item) {
+      const sibs = itemSiblings(item);
+      $('#list-pos').textContent = (sibs.indexOf(item) + 1) + ' of ' + sibs.length;
+      $('#li-select').hidden = item === sel;
+    }
+    const box = boxTarget();
+    $$('[data-chip]').forEach(b => b.classList.toggle('on', (box.style.getPropertyValue(b.dataset.chip) || '') === b.dataset.val));
+    const fl = box.style.float, centred = box.style.marginLeft === 'auto' && box.style.marginRight === 'auto';
+    $$('[data-place]').forEach(b => b.classList.toggle('on', b.dataset.place === (fl && fl !== 'none' ? 'float-' + fl : centred ? 'center' : 'none')));
 
     const crumbs = $('#crumbs'); crumbs.innerHTML = '';
     const chain = []; for (let n = sel; n && n !== doc.documentElement; n = n.parentElement) chain.unshift(n);
@@ -517,6 +837,7 @@
       showLight(model);
     }
     const img = model ? null : imgTarget();
+    renderIconBox();
     $('#img-box').hidden = !img;
     if (img) $('#img-alt').value = img.getAttribute('alt') || '';
 
@@ -597,31 +918,43 @@
   $('#img-replace').onclick = replaceImage;
   function replaceImage() { replacing = true; openTab('images'); toast('Pick or upload an image to swap it in.'); }
 
-  $('#move-mode').onclick = () => { moveMode = !moveMode; renderInspector(); toast(moveMode ? 'Drag the selected element to place it.' : 'Drag mode off.'); };
-  $('#reset-pos').onclick = () => {
-    if (!sel) return;
-    ['left', 'top'].forEach(p => sel.style.removeProperty(p));
-    if (sel.style.position === 'relative') sel.style.removeProperty('position');
-    record(); renderInspector();
+  const curItem = () => (sel ? listItemOf(sel) : null);
+  $('#li-select').onclick = () => { const it = curItem(); if (it) select(it); };
+  $('#li-up').onclick = () => { const it = curItem(); if (!it) return; const sb = itemSiblings(it), i = sb.indexOf(it); if (i > 0) { sb[i - 1].before(it); record(); select(sel); it.scrollIntoView({ block: 'nearest' }); } };
+  $('#li-down').onclick = () => { const it = curItem(); if (!it) return; const sb = itemSiblings(it), i = sb.indexOf(it); if (i < sb.length - 1) { sb[i + 1].after(it); record(); select(sel); it.scrollIntoView({ block: 'nearest' }); } };
+  $('#li-add').onclick = () => {
+    const it = curItem(); if (!it) return;
+    const c = cleanTree(it.cloneNode(true));
+    [c, ...c.querySelectorAll('[id]')].forEach(n => n.removeAttribute('id'));
+    it.after(c); record(); select(c);
+    const leaf = firstTextLeaf(c); if (leaf) startEdit(leaf);
+    toast('Added a copy below. Type over it.');
   };
-  $$('[data-float]').forEach(b => (b.onclick = () => {
+  $('#li-del').onclick = () => { const it = curItem(); if (it) removeItem(it); };
+
+  $$('[data-chip]').forEach(b => (b.onclick = () => {
     if (!sel) return;
-    const f = b.dataset.float;
-    if (f === 'none') { sel.style.removeProperty('float'); sel.style.removeProperty('margin'); }
-    else {
-      sel.style.float = f;
-      sel.style.margin = f === 'left' ? '4px 24px 12px 0' : '4px 0 12px 24px';
-      if (!sel.style.width) sel.style.width = '40%';
-    }
+    const t = boxTarget(), prop = b.dataset.chip, v = b.dataset.val;
+    if (v) t.style.setProperty(prop, v); else t.style.removeProperty(prop);
+    if (prop === 'width' && t.tagName === 'IMG') { if (v) t.style.height = 'auto'; else t.style.removeProperty('height'); }
     record(); renderInspector();
   }));
-  $('[data-align="center"]').onclick = () => {
+  $$('[data-place]').forEach(b => (b.onclick = () => {
     if (!sel) return;
-    sel.style.removeProperty('float');
-    if (doc.defaultView.getComputedStyle(sel).display.startsWith('inline')) sel.style.display = 'block';
-    sel.style.marginLeft = 'auto'; sel.style.marginRight = 'auto';
+    const t = boxTarget(), st = t.style, m = b.dataset.place;
+    st.removeProperty('float'); st.removeProperty('margin-left'); st.removeProperty('margin-right');
+    if (m === 'center') { if (isInline(t)) st.display = 'block'; st.marginLeft = 'auto'; st.marginRight = 'auto'; }
+    if (m.startsWith('float-')) {
+      const side = m.slice(6);
+      st.float = side;
+      if (side === 'left') st.marginRight = '24px'; else st.marginLeft = '24px';
+      if (!st.marginBottom) st.marginBottom = '8px';
+      if (!st.width) st.width = '40%';
+    }
+    if (m === 'none' && t.tagName === 'IMG' && st.display === 'block') st.removeProperty('display');
     record(); renderInspector();
-  };
+  }));
+  $('#tidy').onclick = tidyLayout;
   $('#raw-style').onchange = e => {
     if (!sel) return;
     e.target.value.trim() ? sel.setAttribute('style', e.target.value.trim()) : sel.removeAttribute('style');
@@ -648,6 +981,145 @@
   // add blocks
   // ======================================================================
   const uid = base => (viewSide === 'personal' ? 'p-' : 'g-') + base + '-' + Math.random().toString(36).slice(2, 6);
+
+  // ======================================================================
+  // icon links: small SVG logos that are links (GitHub, LinkedIn, email…)
+  // ======================================================================
+  const F = (d, rule) => `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path${rule ? ' fill-rule="evenodd"' : ''} d="${d}"/></svg>`;
+  const L = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
+  const ICONS = {
+    github:    { name: 'GitHub', url: 'https://github.com/', svg: F('M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12') },
+    linkedin:  { name: 'LinkedIn', url: 'https://www.linkedin.com/in/', svg: F('M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 1 1 0-4.125 2.062 2.062 0 0 1 0 4.125zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z') },
+    x:         { name: 'X', url: 'https://x.com/', svg: F('M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932zM17.61 20.644h2.039L6.486 3.24H4.298z') },
+    youtube:   { name: 'YouTube', url: 'https://www.youtube.com/@', svg: F('M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6z', true) },
+    instagram: { name: 'Instagram', url: 'https://www.instagram.com/', svg: L('<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none"/>') },
+    email:     { name: 'Email', url: 'mailto:', svg: L('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m3.6 6 8.4 7 8.4-7"/>') },
+    website:   { name: 'Website', url: 'https://', svg: L('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>') },
+    cv:        { name: 'CV', url: '#', svg: L('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>') },
+    rss:       { name: 'RSS feed', url: '#', svg: L('<circle cx="6" cy="18" r="1.7" fill="currentColor" stroke="none"/><path d="M4.5 11a8.5 8.5 0 0 1 8.5 8.5M4.5 4.5a15 15 0 0 1 15 15"/>') },
+    link:      { name: 'Link', url: 'https://', svg: L('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>') },
+  };
+  const iconLinkOf = (el) => (el && el.closest ? el.closest('a.icon-link') : null);
+  const iconHTML = (key) => {
+    const ic = ICONS[key];
+    const ext = /^https?:/.test(ic.url);
+    return `<a class="icon-link" href="${ic.url}" aria-label="${ic.name}" title="${ic.name}"${ext ? ' target="_blank" rel="noopener"' : ''}>${ic.svg}</a>`;
+  };
+  function addIcon(key) {
+    const row = sel && sel.closest && sel.closest('.icon-links');
+    let a;
+    if (row) {
+      const cur = iconLinkOf(sel);
+      a = insertHTML(iconHTML(key), cur ? 'after' : 'last', cur || row);
+    } else {
+      const wrap = insertHTML(`<div class="icon-links">${iconHTML(key)}</div>`, $('#insert-where').value, null, false);
+      a = wrap && wrap.querySelector('a.icon-link');
+      record();
+    }
+    if (!a) return;
+    select(a); openTab('element');
+    const h = $('#icon-href'); h.focus(); h.setSelectionRange(h.value.length, h.value.length);
+    toast('Type the link address. Add more icons and they line up in the same row.');
+  }
+  // a pasted or chosen SVG, made safe: no scripts, event handlers or outside references
+  function cleanSVG(text) {
+    const d = new DOMParser().parseFromString(String(text || '').trim(), 'image/svg+xml');
+    const svg = d.documentElement;
+    if (!svg || svg.nodeName.toLowerCase() !== 'svg' || d.querySelector('parsererror')) return null;
+    svg.querySelectorAll('script, foreignObject, iframe, use[href^="http"], image').forEach(n => n.remove());
+    for (const n of [svg, ...svg.querySelectorAll('*')]) {
+      for (const at of [...n.attributes]) {
+        if (/^on/i.test(at.name) || (/href$/i.test(at.name) && !/^#/.test(at.value))) n.removeAttribute(at.name);
+      }
+    }
+    if (!svg.getAttribute('viewBox')) {
+      const w = parseFloat(svg.getAttribute('width')), h = parseFloat(svg.getAttribute('height'));
+      if (w && h) svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    }
+    ['width', 'height', 'class', 'id', 'style'].forEach(a => svg.removeAttribute(a));
+    if (!svg.getAttribute('fill') && !svg.querySelector('[fill]')) svg.setAttribute('fill', 'currentColor');
+    svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+    return new XMLSerializer().serializeToString(svg).replace(/ xmlns="http:\/\/www\.w3\.org\/2000\/svg"/, '');
+  }
+  function setIconSVG(a, markup) {
+    const old = a.querySelector('svg');
+    const tpl = doc.createElement('template'); tpl.innerHTML = markup;
+    const svg = tpl.content.querySelector('svg'); if (!svg) return;
+    if (old) old.replaceWith(svg); else a.prepend(svg);
+    record(); select(a);
+  }
+  function normaliseHref(v) {
+    v = v.trim();
+    if (/^[^\s@/:]+@[^\s@/]+\.[^\s@/]+$/.test(v)) return 'mailto:' + v;
+    if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(v)) return 'https://' + v;
+    return v;
+  }
+  function renderIconBox() {
+    const a = sel && iconLinkOf(sel);
+    $('#icon-box').hidden = !a;
+    if (!a) return;
+    $('#icon-href').value = a.getAttribute('href') || '';
+    $('#icon-label').value = a.getAttribute('aria-label') || '';
+    $('#icon-newtab').checked = a.getAttribute('target') === '_blank';
+    const size = a.style.getPropertyValue('--size') || '';
+    $$('[data-icon-size]').forEach(b => b.classList.toggle('on', b.dataset.iconSize === size));
+  }
+  function buildIconUI() {
+    const pick = $('#icon-pick');
+    for (const [key, ic] of Object.entries(ICONS)) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'iconbtn'; b.title = ic.name;
+      b.innerHTML = ic.svg; b.onclick = () => {
+        const a = sel && iconLinkOf(sel); if (!a) return;
+        const wasDefault = Object.values(ICONS).some(o => o.name === a.getAttribute('aria-label'));
+        if (wasDefault || !a.getAttribute('aria-label')) { a.setAttribute('aria-label', ic.name); a.setAttribute('title', ic.name); }
+        setIconSVG(a, ic.svg);
+      };
+      pick.append(b);
+    }
+    const commit = () => {
+      const a = sel && iconLinkOf(sel); if (!a) return;
+      const href = normaliseHref($('#icon-href').value);
+      $('#icon-href').value = href;
+      a.setAttribute('href', href || '#');
+      if (/^https?:/.test(href) && !a.hasAttribute('target')) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); }
+      record(); renderIconBox();
+    };
+    $('#icon-href').onchange = commit;
+    $('#icon-href').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } };
+    $('#icon-label').onchange = () => {
+      const a = sel && iconLinkOf(sel); if (!a) return;
+      const v = $('#icon-label').value.trim();
+      if (v) { a.setAttribute('aria-label', v); a.setAttribute('title', v); } else { a.removeAttribute('aria-label'); a.removeAttribute('title'); }
+      record();
+    };
+    $('#icon-newtab').onchange = e => {
+      const a = sel && iconLinkOf(sel); if (!a) return;
+      if (e.target.checked) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); } else { a.removeAttribute('target'); a.removeAttribute('rel'); }
+      record();
+    };
+    $$('[data-icon-size]').forEach(b => b.onclick = () => {
+      const a = sel && iconLinkOf(sel); if (!a) return;
+      // one size for the whole row keeps icons lined up
+      const row = a.closest('.icon-links');
+      const targets = row ? [...row.querySelectorAll('a.icon-link')] : [a];
+      targets.forEach(t => { if (b.dataset.iconSize) t.style.setProperty('--size', b.dataset.iconSize); else t.style.removeProperty('--size'); if (!t.getAttribute('style')) t.removeAttribute('style'); });
+      record(); renderIconBox();
+    });
+    $('#icon-own').onclick = () => {
+      const a = sel && iconLinkOf(sel); if (!a) return;
+      const m = cleanSVG($('#icon-svg').value);
+      if (!m) { toast('That is not valid SVG code. Paste everything from <svg to </svg>.', true); return; }
+      setIconSVG(a, m); $('#icon-svg').value = ''; toast('Icon replaced.');
+    };
+    $('#icon-file').onchange = async e => {
+      const f = e.target.files[0]; e.target.value = '';
+      const a = sel && iconLinkOf(sel); if (!f || !a) return;
+      const m = cleanSVG(await f.text());
+      if (!m) { toast(f.name + ' is not a usable SVG.', true); return; }
+      setIconSVG(a, m); toast('Icon replaced with ' + f.name + '.');
+    };
+  }
+
   const PALETTE = [
     ['Text', [
       ['Heading', () => '<h2>Heading</h2>', true],
@@ -683,7 +1155,7 @@
       ['Contents list', () => '<ol class="toc"></ol>'],
       ['Reading path', () => '<div class="path"><span class="label">Path</span><h4>Path title</h4><div class="for">Who it is for.</div><ol><li>Step<span>§ 1.1</span></li><li>Step<span>§ 1.2</span></li></ol></div>'],
       ['Project', () => '<article class="proj"><div class="tag"><b>No. 1</b>Subject</div><div><h4>Project title</h4><p>What it is.</p><dl><dt>Method</dt><dd>How it works.</dd><dt>Teaches</dt><dd>The idea it demonstrates.</dd></dl></div></article>'],
-      ['Index entry (left column)', () => '<button class="index-item" aria-expanded="false"><span class="num">I</span>Subject<span class="caret">▸</span></button><div class="sub"><a href="#"><span class="n">1.1</span>Section</a></div><div class="dash thin"></div>'],
+      ['Index entry (left column)', () => '<div class="index-entry"><button class="index-item" aria-expanded="false"><span class="num">I</span>Subject<span class="caret">▸</span></button><div class="sub"><a href="#"><span class="n">1.1</span>Section</a></div></div>'],
     ]],
     ['Works (Personal)', [
       ['Work in a list', () => '<li><i>Title</i><span>year</span></li>'],
@@ -693,6 +1165,7 @@
       ['Gallery grid', () => '<div class="gallery"></div>'],
       ['Sculptures grid', () => '<div class="sculptures"></div>'],
     ]],
+    ['Icon links (logo buttons)', Object.keys(ICONS).map(k => [ICONS[k].name + (k === 'link' ? ' (any site)' : ''), { icon: k }])],
     ['Media', [
       ['Image…', 'image'],
       ['3D model (.stl)…', 'image'],
@@ -701,14 +1174,17 @@
     ]],
   ];
   function buildPalette() {
+    buildIconUI();
     const host = $('#palette');
     for (const [group, items] of PALETTE) {
       const h = document.createElement('h4'); h.textContent = group; host.append(h);
       const box = document.createElement('div'); box.className = 'blocks'; host.append(box);
       for (const [name, make, after] of items) {
-        const b = document.createElement('button'); b.textContent = name; box.append(b);
+        const b = document.createElement('button'); box.append(b);
+        if (make && make.icon) { b.className = 'withicon'; b.innerHTML = ICONS[make.icon].svg; b.append(' ' + name); } else b.textContent = name;
         b.onclick = () => {
           if (!doc) return;
+          if (make && make.icon) { addIcon(make.icon); return; }
           if (make === 'image') { replacing = false; openTab('images'); toast('Upload or pick an image or 3D model to insert it.'); return; }
           if (make === 'video') {
             const url = prompt('Video address (YouTube link or a video file URL):'); if (!url) return;
@@ -1125,6 +1601,7 @@
     $$('[data-width]').forEach(x => x.classList.toggle('on', x === b));
   }));
   $('#guides').onchange = markEmpty;
+  $('#gridlines').onchange = showGrid;
   $('#undo').onclick = undo;
   $('#redo').onclick = redo;
   $('#save').onclick = save;

@@ -534,12 +534,31 @@ figure.model figcaption { text-align: center; }
 .sculptures .stl-stage, .sculptures stl-viewer:not(:defined) { aspect-ratio: 1 / 1; }
 .sculptures figcaption { font-size: 16px; color: var(--ink); letter-spacing: .02em; margin-top: 12px; }
 
+
+/* ==========================================================================
+   LISTS: dividers are drawn by CSS, never separate elements, so removing
+   an entry never leaves a stray line or gap behind.
+   ========================================================================== */
+.index-entry + .index-entry, .index > .index-item + .index-item { border-top: var(--line) solid var(--hair); }
+.index-entry > .index-item { width: 100%; }
+.index-links { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.index-links li { margin: 0; padding: 0; }
+#personal .index-links, #personal .index-links li { display: contents; }
+#personal .index > .index-item + .index-item { border-top: 0; }
+
 /* ==========================================================================
    PHONES (820px and narrower)
    One sticky bar on top: index button | General / Personal | (balance).
    General: the index slides in from the left over a dimmed page.
    Personal: its menu sits under the bar as a swipeable row.
    ========================================================================== */
+/* icon links: logos that are buttons (GitHub, LinkedIn, email...) */
+.icon-links { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 16px 0; }
+.icon-link { display: inline-flex; width: var(--size, 24px); height: var(--size, 24px); color: var(--ink-2); border: 0; text-decoration: none; transition: color .15s, transform .15s; }
+.icon-link:hover, .icon-link:focus-visible { color: var(--accent); border: 0; transform: translateY(-1px); }
+.icon-link svg { width: 100%; height: 100%; display: block; }
+.index-foot .icon-links, footer.end .icon-links { margin: 10px 0 0; gap: 10px; }
+
 @media (max-width: 820px) {
   :root { --bar-h: 50px; }
   body { font-size: 17px; line-height: 1.6; }

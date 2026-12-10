@@ -118,3 +118,29 @@ details[open] > summary { margin-bottom: 6px; }
 .light-grid input[type=range] { width: 100%; accent-color: var(--blue); }
 .light-grid input[type=color] { width: 100%; }
 .light-grid output { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); text-align: right; }
+
+/* list item box */
+.listbox { border: 1px solid var(--blue); background: var(--blue-soft); border-radius: 8px; padding: 8px 10px; margin: 8px 0 4px; }
+.listhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: var(--blue); }
+.listbox .row { margin: 6px 0 0; }
+.linkish { border-color: transparent; background: none; color: var(--blue); padding-left: 4px; padding-right: 4px; }
+
+/* one-click presets */
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0; }
+.chips > span { width: 100%; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.chips button { padding: 4px 9px; min-width: 34px; font-size: 12px; }
+.chips button.on { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+#no-sel p { margin: 0 0 8px; }
+
+/* icon links */
+.iconbox .field { margin-top: 8px; }
+.iconbox input[type=text], .iconbox textarea { width: 100%; box-sizing: border-box; }
+.iconbox .check { display: flex; gap: 6px; align-items: center; margin-top: 8px; font-size: 13px; }
+.iconpick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 4px; }
+.iconbtn { display: flex; align-items: center; justify-content: center; height: 38px; padding: 0; }
+.iconbtn svg { width: 20px; height: 20px; }
+.blocks .withicon { display: inline-flex; align-items: center; gap: 6px; }
+.blocks .withicon svg { width: 16px; height: 16px; flex: none; }
+.filebtn { display: inline-block; margin: 4px 0 6px; cursor: pointer; }
+.iconbox details { margin-top: 10px; }
+.iconbox textarea { font: 12px/1.4 ui-monospace, Consolas, monospace; margin: 6px 0; }
