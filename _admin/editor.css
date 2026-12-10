@@ -144,3 +144,10 @@ details[open] > summary { margin-bottom: 6px; }
 .filebtn { display: inline-block; margin: 4px 0 6px; cursor: pointer; }
 .iconbox details { margin-top: 10px; }
 .iconbox textarea { font: 12px/1.4 ui-monospace, Consolas, monospace; margin: 6px 0; }
+
+/* lab report details */
+.labpanel { margin-bottom: 14px; }
+.labfield { display: grid; grid-template-columns: 38% 1fr auto; gap: 4px; margin: 4px 0; }
+.labfield input, .labfield select { min-width: 0; font-size: 12.5px; }
+.labfield input:first-child { color: var(--muted); }
+#lab-add-field { width: 100%; margin-top: 6px; }

@@ -107,6 +107,13 @@
           </details>
         </div>
 
+        <div class="listbox" id="sev-box" hidden>
+          <div class="listhead"><strong>Severity</strong><span class="muted">badge and card colour</span></div>
+          <div class="chips">
+            <button data-sev="Critical">Critical</button><button data-sev="High">High</button><button data-sev="Medium">Medium</button><button data-sev="Low">Low</button><button data-sev="Info">Info</button>
+          </div>
+        </div>
+
         <div class="row wrap" id="paste-row" hidden>
           <span class="muted">Paste:</span>
           <button data-paste="before">Before</button>
@@ -301,6 +308,20 @@
 
     <!-- PAGE -->
     <section class="tab" id="tab-page" hidden>
+      <div class="listbox labpanel" id="lab-panel" hidden>
+        <div class="listhead"><strong>Lab report details</strong><span class="muted">the report card</span></div>
+        <label class="field">Lab number<input type="text" id="lab-no"></label>
+        <div id="lab-fields"></div>
+        <select id="lab-add-field"></select>
+        <p class="hint">Saving also updates this entry's row in The Lab. Add sections and blocks (findings, terminal output, tables…) from the Add tab.</p>
+      </div>
+      <datalist id="lab-kinds"></datalist>
+      <h4>New lab entry</h4>
+      <label class="field">Title<input type="text" id="le-title" placeholder="What you tested or studied"></label>
+      <label class="field">Kind<select id="le-kind"></select></label>
+      <label class="field">Date<input type="date" id="le-date"></label>
+      <div class="row"><button id="le-create" class="primary">Create lab entry</button></div>
+      <p class="hint">Makes a ready-to-fill report in <code>lab/</code> with sections for its kind, and lists it in The Lab.</p>
       <label class="field">Browser tab title<input type="text" id="pg-title"></label>
       <label class="field">Description (for search engines)<textarea id="pg-desc" rows="3"></textarea></label>
       <label class="field">Language code<input type="text" id="pg-lang"></label>

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>The Lab</title>
+  <link rel="stylesheet" href="../css/notebook.css?v=6">
+  <link rel="stylesheet" href="../css/lab.css?v=1">
+</head>
+<body data-side="general" data-lab="register">
+
+<div class="rug" role="presentation"></div>
+
+<!-- THE SPINE: the same two sides as the home page; The Lab belongs to Official -->
+<nav class="spine" aria-label="Sides of the notebook">
+  <button class="menu-btn" id="menu-btn" type="button" aria-controls="g-index" aria-expanded="false" aria-label="Open the index"><span></span></button>
+  <div class="spine-tabs" role="tablist">
+    <a role="tab" href="../#general" aria-selected="true">Official</a>
+    <span class="sep" aria-hidden="true"></span>
+    <a role="tab" href="../#personal" aria-selected="false">Personal</a>
+  </div>
+  <span class="spine-end" aria-hidden="true"></span>
+</nav>
+
+<div class="side main" id="general">
+
+  <nav class="index" id="g-index" aria-label="Index">
+    <button class="index-close" type="button" aria-label="Close the index">×</button>
+    <div class="index-head">
+      <span class="label">The Lab</span>
+    </div><div class="dash"></div>
+    <div class="index-foot">
+      <ul class="index-links">
+        <li><a href="../">← Home</a></li>
+        <li><a href="#lab-entries">All entries</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <div class="divider"></div>
+
+  <main class="content" id="g-top">
+    <div class="column">
+
+      
+
+      <h2 style="text-align: center; font-size: 40px;"><span style="font-weight: normal;">The Lab</span></h2><section class="section" id="lab-entries" style="padding: 8px;">
+        <header><h2 style="text-align: left;">Entries</h2></header>
+        <div class="lab-tools">
+          <input type="search" id="lab-search" placeholder="Search entries" aria-label="Search entries">
+          <div class="lab-filters" id="lab-filters" aria-label="Filter by kind"></div>
+        </div>
+        <table class="lab-register">
+          <thead><tr><th>No.</th><th>Title</th><th>Kind</th><th>Date</th><th>Status</th></tr></thead>
+          <!-- Rows are kept up to date by the site editor: make a new entry in its Page tab,
+               and every save of an entry updates its row here. -->
+          <tbody class="lab-rows">
+            <tr data-entry="001-test.html" data-no="001"><td>001</td><td><a href="001-test.html">Test</a></td><td class="kind">Penetration test</td><td class="date">2026-12-10</td><td><span class="status">Draft</span></td></tr>
+          </tbody>
+        </table>
+        <p class="lab-empty" id="lab-none" hidden="">No entries match.</p>
+      </section>
+
+    </div>
+  </main>
+
+  <div class="divider"></div>
+
+  <aside class="right" aria-label="Marginalia">
+    <section>
+      <h4 class="label">Severity</h4>
+      <ul class="lab-scale">
+        <li><span class="sev sev-critical" style="background-color: rgb(245, 179, 175); color: rgb(83, 0, 2);">Critical</span> <span class="meta">CVSS 9.0–10.0</span></li>
+        <li><span class="sev sev-high">High</span> <span class="meta">CVSS 7.0–8.9</span></li>
+        <li><span class="sev sev-medium">Medium</span> <span class="meta">CVSS 4.0–6.9</span></li>
+        <li><span class="sev sev-low">Low</span> <span class="meta">CVSS 0.1–3.9</span></li>
+        <li><span class="sev sev-info">Info</span> </li>
+      </ul>
+    </section>
+  </aside>
+</div>
+
+<div class="rug" role="presentation"></div>
+<footer class="end"><a href="#" data-top="">RETURN TO TOP ↑</a></footer>
+
+<script src="../js/notebook.js?v=6"></script>
+<script src="../js/lab.js?v=1"></script>
+
+</body></html>

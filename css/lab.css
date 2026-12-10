@@ -1,0 +1,180 @@
+/* ==========================================================================
+   THE LAB: the register of lab entries and the lab report itself.
+   Loaded after notebook.css on lab/ pages only. Security engineering is the
+   default kind of report; every block also works in a general lab report.
+   ========================================================================== */
+
+/* severity scale, shared by badges, finding cards and the register */
+:root {
+  --sev-critical: #5e0f0b;
+  --sev-high:     #8e2a1f;
+  --sev-medium:   #a5843a;
+  --sev-low:      #2f6b66;
+  --sev-info:     #74766f;
+  --term-bg:      #111612;
+  --term-ink:     #e6e3d8;
+  --term-dim:     #9aa197;
+}
+
+/* ---------- the register (lab/index.html) ---------- */
+.lab-intro { color: var(--ink-2); font-size: 19px; font-weight: 300; }
+.lab-tools { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 22px 0 14px; }
+.lab-tools input[type="search"] {
+  flex: 1 1 220px; font: inherit; font-size: 16px; padding: 7px 10px;
+  border: var(--line) solid var(--hair); background: var(--sheet); color: var(--ink);
+}
+.lab-tools input[type="search"]:focus { outline: var(--line-mark) solid var(--accent); outline-offset: -1px; }
+.lab-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.lab-filters button {
+  font: inherit; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; cursor: pointer;
+  border: var(--line) solid var(--hair); background: var(--sheet); color: var(--ink-2); padding: 4px 10px;
+}
+.lab-filters button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: var(--wash); }
+
+.lab-register, .lab-table { width: 100%; border-collapse: collapse; margin: 8px 0 26px; font-size: 16px; }
+.lab-register th, .lab-table th {
+  text-align: left; font-weight: 500; font-size: 12px; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--ink-3); padding: 8px 10px 8px 0; border-bottom: var(--line) solid var(--rule);
+}
+.lab-register td, .lab-table td { padding: 10px 10px 10px 0; border-bottom: var(--line) solid var(--hair); vertical-align: top; }
+.lab-register td:first-child { font-family: var(--mono); font-size: 14px; color: var(--accent); white-space: nowrap; width: 4.5em; }
+.lab-register td.date { font-family: var(--mono); font-size: 13.5px; color: var(--ink-3); white-space: nowrap; }
+.lab-register td.kind { color: var(--ink-2); font-size: 15px; }
+.lab-register td a { border-bottom-color: transparent; }
+.lab-register td a:hover { border-bottom-color: var(--accent); }
+.lab-register tr[hidden] { display: none; }
+.lab-empty { color: var(--ink-3); font-style: italic; }
+.lab-table td code, .lab-table td .mono { word-break: break-all; }
+
+/* ---------- a lab report ---------- */
+.lab-report .masthead { padding-bottom: 22px; }
+.lab-no {
+  display: block; font-family: var(--mono); font-size: 13px; letter-spacing: .08em;
+  color: var(--accent); margin-bottom: 12px; text-transform: uppercase;
+}
+.lab-back { font-size: 15px; color: var(--ink-3); border-bottom: 0; }
+.lab-back:hover { color: var(--accent); }
+
+/* the report card: key facts, one row per field */
+.lab-meta {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  margin: 0 0 30px; border-top: var(--line) solid var(--rule); border-bottom: var(--line) solid var(--rule);
+}
+.lab-meta { overflow: hidden; }
+.lab-meta > div { padding: 10px 14px 10px 0; border-top: var(--line) solid var(--hair); margin-top: calc(-1 * var(--line)); min-width: 0; }
+.lab-meta dt { font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 3px; }
+.lab-meta dd { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.lab-meta.compact { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin: 6px 0 16px; border-top-color: var(--hair); border-bottom: 0; }
+.lab-meta.compact dd { font-size: 15px; }
+
+/* severity and status badges */
+.sev, .status {
+  display: inline-block; font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; font-weight: 500;
+  padding: 1px 8px 0; border: var(--line) solid currentColor; line-height: 1.6; white-space: nowrap;
+}
+.sev-critical { color: #fff; background: var(--sev-critical); border-color: var(--sev-critical); }
+.sev-high     { color: var(--sev-high); }
+.sev-medium   { color: var(--sev-medium); }
+.sev-low      { color: var(--sev-low); }
+.sev-info, .sev-none { color: var(--sev-info); }
+.status { color: var(--ink-2); border-style: dashed; }
+
+/* tags: ATT&CK techniques, CVEs, CWEs, tools */
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 16px; padding: 0; list-style: none; }
+.tag {
+  display: inline-block; font-family: var(--mono); font-size: 12.5px; padding: 2px 8px;
+  border: var(--line) solid var(--hair); background: var(--wash); color: var(--ink-2);
+}
+a.tag:hover { border-color: var(--accent); color: var(--accent); }
+.tag.attack { border-left: var(--line-mark) solid var(--sev-high); }
+.tag.cve    { border-left: var(--line-mark) solid var(--sev-medium); }
+.tag.cwe    { border-left: var(--line-mark) solid var(--sev-low); }
+.tag.tool   { border-left: var(--line-mark) solid var(--ink-3); }
+
+/* findings */
+.finding { margin: 26px 0; border: var(--line) solid var(--rule); border-left-width: 4px; padding: 16px 20px 6px; background: var(--sheet); }
+.finding.critical { border-left-color: var(--sev-critical); }
+.finding.high     { border-left-color: var(--sev-high); }
+.finding.medium   { border-left-color: var(--sev-medium); }
+.finding.low      { border-left-color: var(--sev-low); }
+.finding.info     { border-left-color: var(--sev-info); }
+.finding > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.finding > header h3 { margin: 0; font-size: 22px; font-weight: 400; flex: 1 1 240px; }
+.fid { font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
+.finding h4 { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); font-weight: 500; margin: 16px 0 4px; }
+
+/* terminal sessions, code, requests */
+.term, .code, .lab-report pre {
+  font-family: var(--mono); font-size: 13.5px; line-height: 1.55; overflow-x: auto;
+  padding: 14px 16px; margin: 12px 0 18px; white-space: pre; tab-size: 4;
+}
+.lab-report pre code, .term code, .code code { font-size: inherit; font-family: inherit; }
+.term { background: var(--term-bg); color: var(--term-ink); border: 0; }
+.term .p, .term .prompt { color: #8fd19e; user-select: none; }
+.term .c, .term .comment { color: var(--term-dim); }
+.code, .lab-report pre:not(.term) { background: var(--wash); border: var(--line) solid var(--hair); color: var(--ink); }
+.codehead {
+  display: flex; justify-content: space-between; gap: 12px; margin: 14px 0 -12px; padding: 5px 12px;
+  font-family: var(--mono); font-size: 12px; color: var(--ink-3); border: var(--line) solid var(--hair); border-bottom: 0; background: var(--sheet);
+}
+.codehead + pre { margin-top: 12px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.pair > div { min-width: 0; }
+.pair .label { display: block; margin-bottom: -6px; }
+.diff .add { color: #1f6b3a; background: rgba(31, 107, 58, .08); display: inline-block; width: 100%; }
+.diff .del { color: var(--sev-high); background: rgba(142, 42, 31, .07); display: inline-block; width: 100%; }
+code.hash { word-break: break-all; }
+
+/* evidence: a captioned screenshot or capture */
+figure.evidence { margin: 18px 0 24px; }
+figure.evidence img { display: block; max-width: 100%; border: var(--line) solid var(--hair); }
+figure.evidence figcaption, .lab-report figure figcaption { font-size: 14px; color: var(--ink-3); margin-top: 8px; }
+figure.evidence figcaption b, .lab-report figure figcaption b { color: var(--ink); font-weight: 500; }
+
+/* procedure steps and the timeline */
+ol.steps { counter-reset: step; list-style: none; padding: 0; margin: 12px 0 20px; }
+ol.steps > li { counter-increment: step; position: relative; padding: 2px 0 12px 44px; }
+ol.steps > li::before {
+  content: counter(step, decimal-leading-zero); position: absolute; left: 0; top: 3px;
+  font-family: var(--mono); font-size: 13px; color: var(--accent);
+}
+ol.timeline { list-style: none; padding: 0; margin: 12px 0 22px; border-left: var(--line) solid var(--rule); }
+ol.timeline > li { position: relative; padding: 0 0 14px 22px; }
+ol.timeline > li::before { content: ""; position: absolute; left: -4px; top: 9px; width: 7px; height: 7px; background: var(--ink); }
+ol.timeline time, ol.timeline .t { display: block; font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
+
+/* callouts reuse the notebook's .env boxes; these are the lab's own */
+.env.auth { border-left-color: var(--tile); background: var(--sheet); border: var(--line) solid var(--hair); border-left: var(--line-mark) solid var(--tile); }
+.env.warn { border-left-color: var(--sev-high); }
+.env.take { border-left-color: var(--gilt); }
+.env.hyp  { border-left-color: var(--ink-3); background: transparent; border: var(--line) dashed var(--ink-3); border-left: var(--line-mark) solid var(--ink-3); }
+
+/* the auto-built contents in the index column */
+.lab-contents a { display: block; }
+.lab-contents:empty::before { content: "Built from the section headings."; color: var(--ink-3); font-size: 14px; font-style: italic; }
+
+@media (max-width: 820px) {
+  .pair { grid-template-columns: 1fr; }
+  .lab-meta { grid-template-columns: 1fr 1fr; }
+  .lab-register th:nth-child(3), .lab-register td.kind { display: none; }
+  .finding { padding: 14px 14px 4px; }
+}
+@media print {
+  .spine, .rug, nav.index, aside.right, .divider, .lab-tools { display: none !important; }
+  .main { display: block; }
+  .term { background: #fff; color: #000; border: 1px solid #999; }
+}
+
+/* the Copy button on code blocks (added by js/lab.js) */
+.lab-report pre .copy {
+  position: absolute; top: 6px; right: 6px; font-family: var(--mono); font-size: 11.5px; cursor: pointer;
+  padding: 2px 8px; border: var(--line) solid currentColor; background: transparent; color: inherit; opacity: .55;
+}
+.lab-report pre .copy:hover, .lab-report pre .copy:focus-visible { opacity: 1; }
+
+/* the severity scale in the register's margin */
+.lab-scale { list-style: none; padding: 0; margin: 8px 0 0; }
+.lab-scale li { display: flex; align-items: baseline; gap: 10px; margin: 0 0 9px; }
+.lab-scale .sev { min-width: 78px; text-align: center; }
+.lab-scale .meta { font-size: 13px; color: var(--ink-3); }
+.spine a[role="tab"] { text-decoration: none; }

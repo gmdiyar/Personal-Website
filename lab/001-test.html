@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Test · The Lab</title>
+  <link rel="stylesheet" href="../css/notebook.css?v=6">
+  <link rel="stylesheet" href="../css/lab.css?v=1">
+</head>
+<body data-side="general" data-lab="entry">
+
+<div class="rug" role="presentation"></div>
+
+<nav class="spine" aria-label="Sides of the notebook">
+  <button class="menu-btn" id="menu-btn" type="button" aria-controls="g-index" aria-expanded="false" aria-label="Open the index"><span></span></button>
+  <div class="spine-tabs" role="tablist">
+    <a role="tab" href="../#general" aria-selected="true">Official</a>
+    <span class="sep" aria-hidden="true"></span>
+    <a role="tab" href="../#personal" aria-selected="false">Personal</a>
+  </div>
+  <span class="spine-end" aria-hidden="true"></span>
+</nav>
+
+<div class="side main" id="general">
+
+  <nav class="index" id="g-index" aria-label="Index">
+    <button class="index-close" type="button" aria-label="Close the index">×</button>
+    <div class="index-head">
+      <span class="label">The Lab</span>
+    </div><div class="dash"></div>
+    <div class="index-foot">
+      <ul class="index-links">
+        <li><a href="./">← All entries</a></li>
+        <li><a href="../">Home</a></li>
+      </ul>
+    </div>
+    <div class="index-foot">
+      <span class="label">Contents</span>
+      <ul class="index-links lab-contents" data-lab-contents=""></ul>
+    </div>
+  </nav>
+
+  <div class="divider"></div>
+
+  <main class="content" id="g-top">
+    <div class="column lab-report">
+
+      <header class="masthead">
+        <span class="lab-no">Lab 001</span>
+        <h1>Test</h1>
+        <p class="subtitle">One-line summary.</p>
+      </header>
+
+      <dl class="lab-meta">
+          <div><dt>Kind</dt><dd>Penetration test</dd></div>
+          <div><dt>Date</dt><dd><time datetime="2026-12-10">2026-12-10</time></dd></div>
+          <div><dt>Status</dt><dd><span class="status">Draft</span></dd></div>
+          <div><dt>Target</dt><dd>—</dd></div>
+          <div><dt>Environment</dt><dd>—</dd></div>
+          <div><dt>Tools</dt><dd>—</dd></div>
+          <div><dt>Authorisation</dt><dd>—</dd></div>
+          <div><dt>Severity</dt><dd>—</dd></div>
+      </dl>
+
+      <section class="section" id="s-summary"><header><h2>Summary</h2></header><p>Write here.</p></section>
+
+      <section class="section" id="s-scope"><header><h2>Scope &amp; authorisation</h2></header><div class="env auth"><span class="env-h">Authorisation.</span> Write here.</div><h3>In scope</h3><ul><li>Item</li></ul><h3>Out of scope</h3><ul><li>Item</li></ul></section>
+
+      <section class="section" id="s-environment"><header><h2>Environment</h2></header><p>Write here.</p><table class="lab-table"><thead><tr><th>Host</th><th>Role</th><th>OS / version</th><th>Address</th></tr></thead><tbody class="lab-rows"><tr><td>—</td><td>—</td><td>—</td><td>—</td></tr></tbody></table></section>
+
+      <section class="section" id="s-methodology"><header><h2>Methodology</h2></header><ol class="steps"><li>Step</li><li>Step</li></ol></section>
+
+      <section class="section" id="s-findings"><header><h2>Findings</h2></header><table class="lab-table"><thead><tr><th>ID</th><th>Finding</th><th>Severity</th><th>Status</th></tr></thead><tbody class="lab-rows"><tr><td>F-01</td><td>Finding title</td><td><span class="sev sev-high">High</span></td><td>Open</td></tr></tbody></table><article class="finding high" id="f-01"><header><span class="fid">F-01</span><h3>Finding title</h3><span class="sev sev-high">High</span></header><dl class="lab-meta compact"><div><dt>CVSS</dt><dd>—</dd></div><div><dt>CWE</dt><dd>—</dd></div><div><dt>Affected</dt><dd>—</dd></div><div><dt>Status</dt><dd>Open</dd></div></dl><h4>Description</h4><p>Write here.</p><h4>Evidence</h4><pre class="term"><code><span class="p">$ </span>command
+output</code></pre><h4>Impact</h4><p>Write here.</p><h4>Remediation</h4><p>Write here.</p></article></section>
+
+      <section class="section" id="s-detection"><header><h2>Detection &amp; mitigation</h2></header><p>Write here.</p><div class="codeblock"><div class="codehead"><span>Detection rule</span><span>file</span></div><pre class="code"><code>code</code></pre></div></section>
+
+      <section class="section" id="s-timeline"><header><h2>Timeline</h2></header><ol class="timeline"><li><time>00:00</time>Event</li><li><time>00:00</time>Event</li></ol></section>
+
+      <section class="section" id="s-lessons"><header><h2>Lessons learned</h2></header><div class="env take"><span class="env-h">Key takeaway.</span> Write here.</div><p>Write here.</p></section>
+
+      <section class="section" id="s-references"><header><h2>References</h2></header><ol><li>Reference</li></ol></section>
+
+    </div>
+  </main>
+
+  <div class="divider"></div>
+
+  <aside class="right" aria-label="Marginalia"></aside>
+</div>
+
+<div class="rug" role="presentation"></div>
+<footer class="end"><a href="#" data-top="">RETURN TO TOP ↑</a></footer>
+
+<script src="../js/notebook.js?v=6"></script>
+<script src="../js/lab.js?v=1"></script>
+</body></html>

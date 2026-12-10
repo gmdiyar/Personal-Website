@@ -130,6 +130,7 @@
     markEmpty();
     renderInspector();
     fillPageTab();
+    showLabUI();
     showGrid();
     placeHandle();
     doc.defaultView.scrollTo(0, scrollY);
@@ -186,7 +187,11 @@
         await writeFile('css/theme.css', themeCSS());
         themeDirty = false;
       }
-      if (dirty) await writeFile(page, serialize());
+      if (dirty) {
+        labBeforeSave();
+        await writeFile(page, serialize());
+        try { await syncRegister(); } catch (e) { toast('Saved, but The Lab list was not updated: ' + e.message, true); return setDirty(false); }
+      }
       setDirty(false);
       toast('Saved');
     } catch (e) {
@@ -230,6 +235,7 @@
     future = [];
     markEmpty();
     setDirty(true);
+    renderLabPanel();
   }
 
   function restore(s) {
@@ -383,7 +389,7 @@
   const FRAME_MSG = 'That is part of the page frame (the columns, top bar and rugs), so it stays put. Change it in the Code tab if you really mean to.';
   const isInline = (el) => (doc.defaultView.getComputedStyle(el).display || '').startsWith('inline');
   const sigOf = (el) => el.tagName + '.' + ([...el.classList].filter(c => !c.startsWith('admin-'))[0] || '');
-  const LIST_CLASSES = ['gallery', 'sculptures', 'forms', 'paths', 'lab', 'toc', 'secs', 'index-links', 'glosses', 'now', 'toc-local', 'readers', 'conventions', 'sub', 'index', 'icon-links'];
+  const LIST_CLASSES = ['gallery', 'sculptures', 'forms', 'paths', 'lab', 'toc', 'secs', 'index-links', 'glosses', 'now', 'toc-local', 'readers', 'conventions', 'sub', 'index', 'icon-links', 'tags', 'lab-rows'];
 
   function dominantSig(p) {
     const counts = {};
@@ -405,6 +411,8 @@
     for (let n = el; n && n !== doc.body && depth < 4; n = n.parentElement, depth++) {
       if (FRAME_EL(n)) return null;
       if (n.tagName === 'LI') return n;
+      if (n.tagName === 'TD' || n.tagName === 'TH') continue; // in a table, the row is the item
+      if (n.tagName === 'TR') return n.parentElement && n.parentElement.tagName === 'TBODY' ? n : null;
       const p = n.parentElement;
       if (STRUCTURAL(n) || n.tagName === 'SECTION' || !isListContainer(p)) continue;
       if (/^(UL|OL|DL)$/.test(p.tagName) || sigOf(n) === dominantSig(p).sig) return n;
@@ -838,6 +846,7 @@
     }
     const img = model ? null : imgTarget();
     renderIconBox();
+    renderSevBox();
     $('#img-box').hidden = !img;
     if (img) $('#img-alt').value = img.getAttribute('alt') || '';
 
@@ -982,6 +991,333 @@
   // ======================================================================
   const uid = base => (viewSide === 'personal' ? 'p-' : 'g-') + base + '-' + Math.random().toString(36).slice(2, 6);
 
+
+  // ======================================================================
+  // the lab: report templates, blocks, report details, and the register
+  // ======================================================================
+  const W = '<p>Write here.</p>';
+  const labTable = (cols, rows) => `<table class="lab-table"><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody class="lab-rows">${(rows || [cols.map(() => '—')]).map(r => `<tr>${r.map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const SEV_NAMES = ['Critical', 'High', 'Medium', 'Low', 'Info'];
+  const LB = {
+    term: () => '<pre class="term"><code><span class="p">$ </span>command\noutput</code></pre>',
+    code: (head = 'Language') => `<div class="codeblock"><div class="codehead"><span>${head}</span><span>file</span></div><pre class="code"><code>code</code></pre></div>`,
+    http: () => '<div class="pair"><div><span class="label">Request</span><pre class="code"><code>GET / HTTP/1.1\nHost: target.test</code></pre></div><div><span class="label">Response</span><pre class="code"><code>HTTP/1.1 200 OK</code></pre></div></div>',
+    diff: () => '<pre class="code diff"><code><span class="del">- before</span>\n<span class="add">+ after</span></code></pre>',
+    hash: () => '<p><code class="hash">sha256: —</code></p>',
+    steps: () => '<ol class="steps"><li>Step</li><li>Step</li></ol>',
+    timeline: () => '<ol class="timeline"><li><time>00:00</time>Event</li><li><time>00:00</time>Event</li></ol>',
+    finding: (n, sev = 'High') => `<article class="finding ${sev.toLowerCase()}" id="f-${String(n).padStart(2, '0')}"><header><span class="fid">F-${String(n).padStart(2, '0')}</span><h3>Finding title</h3><span class="sev sev-${sev.toLowerCase()}">${sev}</span></header><dl class="lab-meta compact"><div><dt>CVSS</dt><dd>—</dd></div><div><dt>CWE</dt><dd>—</dd></div><div><dt>Affected</dt><dd>—</dd></div><div><dt>Status</dt><dd>Open</dd></div></dl><h4>Description</h4>${W}<h4>Evidence</h4>${'<pre class="term"><code><span class="p">$ </span>command\noutput</code></pre>'}<h4>Impact</h4>${W}<h4>Remediation</h4>${W}</article>`,
+    findings: () => labTable(['ID', 'Finding', 'Severity', 'Status'], [['F-01', 'Finding title', '<span class="sev sev-high">High</span>', 'Open']]),
+  };
+  const nextFinding = () => (doc ? doc.querySelectorAll('.finding').length : 0) + 1;
+  const SECTIONS = {
+    summary:      ['Summary', W],
+    objective:    ['Objective', W],
+    hypothesis:   ['Hypothesis', '<div class="env hyp"><span class="env-h">Hypothesis.</span> Write here.</div>'],
+    scope:        ['Scope &amp; authorisation', '<div class="env auth"><span class="env-h">Authorisation.</span> Write here.</div><h3>In scope</h3><ul><li>Item</li></ul><h3>Out of scope</h3><ul><li>Item</li></ul>'],
+    environment:  ['Environment', W + labTable(['Host', 'Role', 'OS / version', 'Address'])],
+    setup:        ['Setup &amp; materials', '<ul><li>Item</li></ul>' + W],
+    methodology:  ['Methodology', LB.steps()],
+    procedure:    ['Procedure', LB.steps()],
+    recon:        ['Reconnaissance', W + LB.term()],
+    walkthrough:  ['Walkthrough', W + LB.term()],
+    findings:     ['Findings', () => LB.findings() + LB.finding(nextFinding())],
+    rootcause:    ['Root cause', W + LB.code()],
+    poc:          ['Proof of concept', '<div class="env warn"><span class="env-h">Handle with care.</span> Write here.</div>' + LB.term()],
+    sample:       ['Sample', labTable(['Property', 'Value'], [['SHA-256', '<code class="hash">—</code>'], ['File type', '—'], ['Size', '—'], ['First seen', '—']])],
+    static:       ['Static analysis', W + LB.code()],
+    dynamic:      ['Dynamic analysis', W + LB.term()],
+    evidence:     ['Evidence', W],
+    analysis:     ['Analysis', W],
+    indicators:   ['Indicators of compromise', labTable(['Type', 'Value', 'Context'])],
+    attack:       ['ATT&amp;CK mapping', labTable(['Tactic', 'Technique', 'Evidence'])],
+    detection:    ['Detection &amp; mitigation', W + LB.code('Detection rule')],
+    data:         ['Data sources', labTable(['Source', 'Fields', 'Notes'])],
+    rule:         ['The rule', LB.code('Rule')],
+    testing:      ['Testing', LB.steps() + labTable(['Test', 'Expected', 'Result'])],
+    capture:      ['Capture', W + labTable(['Parameter', 'Value'])],
+    observations: ['Observations', labTable(['Trial', 'Measurement', 'Notes'])],
+    remediation:  ['Remediation', W],
+    timeline:     ['Timeline', LB.timeline()],
+    disclosure:   ['Disclosure timeline', LB.timeline()],
+    results:      ['Results', W],
+    flag:         ['Flag', '<p><code class="hash">flag{…}</code></p>'],
+    lessons:      ['Lessons learned', '<div class="env take"><span class="env-h">Key takeaway.</span> Write here.</div>' + W],
+    conclusion:   ['Conclusion', W],
+    references:   ['References', '<ol><li>Reference</li></ol>'],
+  };
+  const sectionHTML = (key) => {
+    const [title, body] = SECTIONS[key];
+    const id = 's-' + key + (doc && doc.getElementById('s-' + key) ? '-' + Math.random().toString(36).slice(2, 5) : '');
+    return `<section class="section" id="${id}"><header><h2>${title}</h2></header>${typeof body === 'function' ? body() : body}</section>`;
+  };
+  // the kinds of report; security engineering first and most fully supported
+  const LAB_KINDS = {
+    'Penetration test':        [['Target', 'Environment', 'Tools', 'Authorisation', 'Severity'], 'summary scope environment methodology findings detection timeline lessons references'],
+    'Web application security': [['Target', 'Stack', 'Tools', 'Authorisation', 'Severity'], 'summary scope environment methodology findings remediation lessons references'],
+    'Vulnerability research':  [['Product / version', 'CVE', 'CWE', 'CVSS', 'Severity', 'Disclosure'], 'summary environment rootcause findings poc remediation disclosure references'],
+    'Exploit development':     [['Target', 'Architecture', 'Mitigations', 'Tools'], 'summary environment rootcause poc analysis lessons references'],
+    'Malware analysis':        [['SHA-256', 'File type', 'Family', 'Platform', 'Tools'], 'summary sample static dynamic indicators attack detection references'],
+    'Reverse engineering':     [['Target', 'Architecture', 'Tools'], 'summary environment static dynamic analysis results references'],
+    'Digital forensics':       [['Case', 'Systems', 'Data sources', 'Tools'], 'summary scope evidence timeline analysis indicators lessons references'],
+    'Incident response':       [['Systems', 'Severity', 'Data sources', 'Tools'], 'summary scope timeline analysis indicators attack remediation lessons references'],
+    'Detection engineering':   [['Data source', 'Platform', 'ATT&CK', 'Rule format'], 'summary hypothesis data rule testing lessons references'],
+    'Network security':        [['Network', 'Tools', 'Authorisation'], 'summary scope environment capture analysis findings remediation references'],
+    'Cloud security':          [['Provider', 'Services', 'Tools', 'Authorisation', 'Severity'], 'summary scope environment methodology findings remediation references'],
+    'Cryptography':            [['Primitive', 'Tools'], 'summary objective analysis poc results references'],
+    'Hardware & RF':           [['Hardware', 'Band / protocol', 'Software'], 'summary setup capture analysis results lessons references'],
+    'CTF write-up':            [['Event', 'Category', 'Points', 'Tools'], 'summary recon walkthrough flag lessons references'],
+    'Homelab & infrastructure': [['Hardware', 'Software', 'Network'], 'summary objective environment procedure results lessons references'],
+    'General lab report':      [['Subject', 'Equipment', 'Duration'], 'objective hypothesis setup procedure observations analysis results conclusion references'],
+  };
+  const LAB_FIELDS = ['Severity', 'CVSS', 'CVSS vector', 'CVE', 'CWE', 'ATT&CK', 'Target', 'Environment', 'Platform', 'Architecture', 'Tools', 'Authorisation',
+    'Disclosure', 'SHA-256', 'File type', 'Family', 'Data source', 'Rule format', 'Hardware', 'Software', 'Band / protocol', 'Language', 'Repository', 'Collaborators', 'Duration', 'Difficulty'];
+  const LAB_STATUSES = ['Draft', 'In progress', 'Complete', 'Published', 'Disclosed', 'Archived'];
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const metaRow = (k, v) => `\n          <div><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
+  const sevHTML = (v) => (!v || v === '—' ? '—' : `<span class="sev sev-${v.toLowerCase()}">${esc(v)}</span>`);
+  const statusHTML = (v) => `<span class="status">${esc(v)}</span>`;
+
+  function entryHTML({ no, title, kind, date }) {
+    const [fields, secs] = LAB_KINDS[kind] || LAB_KINDS['General lab report'];
+    const meta = metaRow('Kind', esc(kind)) + metaRow('Date', `<time datetime="${date}">${date}</time>`) + metaRow('Status', statusHTML('Draft'))
+      + fields.map(f => metaRow(f, '—')).join('');
+    return `<!DOCTYPE html>
+<html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${esc(title)} · The Lab</title>
+  <link rel="stylesheet" href="../css/notebook.css?v=6">
+  <link rel="stylesheet" href="../css/lab.css?v=1">
+</head>
+<body data-side="general" data-lab="entry">
+
+<div class="rug" role="presentation"></div>
+
+<nav class="spine" aria-label="Sides of the notebook">
+  <button class="menu-btn" id="menu-btn" type="button" aria-controls="g-index" aria-expanded="false" aria-label="Open the index"><span></span></button>
+  <div class="spine-tabs" role="tablist">
+    <a role="tab" href="../#general" aria-selected="true">Official</a>
+    <span class="sep" aria-hidden="true"></span>
+    <a role="tab" href="../#personal" aria-selected="false">Personal</a>
+  </div>
+  <span class="spine-end" aria-hidden="true"></span>
+</nav>
+
+<div class="side main" id="general">
+
+  <nav class="index" id="g-index" aria-label="Index">
+    <button class="index-close" type="button" aria-label="Close the index">×</button>
+    <div class="index-head">
+      <span class="label">The Lab</span>
+    </div><div class="dash"></div>
+    <div class="index-foot">
+      <ul class="index-links">
+        <li><a href="./">← All entries</a></li>
+        <li><a href="../">Home</a></li>
+      </ul>
+    </div>
+    <div class="index-foot">
+      <span class="label">Contents</span>
+      <ul class="index-links lab-contents" data-lab-contents=""></ul>
+    </div>
+  </nav>
+
+  <div class="divider"></div>
+
+  <main class="content" id="g-top">
+    <div class="column lab-report">
+
+      <header class="masthead">
+        <span class="lab-no">Lab ${no}</span>
+        <h1>${esc(title)}</h1>
+        <p class="subtitle">One-line summary.</p>
+      </header>
+
+      <dl class="lab-meta">${meta}
+      </dl>
+
+${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
+
+    </div>
+  </main>
+
+  <div class="divider"></div>
+
+  <aside class="right" aria-label="Marginalia"></aside>
+</div>
+
+<div class="rug" role="presentation"></div>
+<footer class="end"><a href="#" data-top="">RETURN TO TOP ↑</a></footer>
+
+<script src="../js/notebook.js?v=6"></script>
+<script src="../js/lab.js?v=1"></script>
+</body></html>
+`;
+  }
+
+  // blocks for the Add tab (shown on lab pages)
+  const LAB_PALETTE = [
+    ['Lab report: sections', Object.keys(SECTIONS).map(k => [SECTIONS[k][0].replace('&amp;', '&'), { labSection: k }])],
+    ['Lab report: blocks', [
+      ['Finding', () => LB.finding(nextFinding())],
+      ['Findings summary table', LB.findings],
+      ['Terminal session', LB.term],
+      ['Code / config', () => LB.code()],
+      ['Detection rule (Sigma, YARA…)', () => LB.code('Detection rule')],
+      ['HTTP request + response', LB.http],
+      ['Diff / patch', LB.diff],
+      ['Hash value', LB.hash],
+      ['Severity badge', () => '<p><span class="sev sev-high">High</span></p>'],
+      ['ATT&CK technique tags', () => '<div class="tags"><a class="tag attack" href="https://attack.mitre.org/techniques/">T0000 · Technique</a></div>'],
+      ['CVE tags', () => '<div class="tags"><a class="tag cve" href="https://nvd.nist.gov/vuln/detail/">CVE-0000-0000</a></div>'],
+      ['CWE tags', () => '<div class="tags"><a class="tag cwe" href="https://cwe.mitre.org/data/definitions/">CWE-000</a></div>'],
+      ['Tool tags', () => '<div class="tags"><span class="tag tool">Tool</span></div>'],
+      ['Numbered steps', LB.steps],
+      ['Timeline', LB.timeline],
+      ['Hosts table', () => labTable(['Host', 'Role', 'OS / version', 'Address'])],
+      ['Indicators table', () => labTable(['Type', 'Value', 'Context'])],
+      ['ATT&CK mapping table', () => labTable(['Tactic', 'Technique', 'Evidence'])],
+      ['Table (3 columns)', () => labTable(['Column', 'Column', 'Column'])],
+      ['Evidence screenshot…', 'image'],
+      ['Authorisation note', () => '<div class="env auth"><span class="env-h">Authorisation.</span> Write here.</div>'],
+      ['Warning', () => '<div class="env warn"><span class="env-h">Warning.</span> Write here.</div>'],
+      ['Key takeaway', () => '<div class="env take"><span class="env-h">Key takeaway.</span> Write here.</div>'],
+      ['Hypothesis', () => '<div class="env hyp"><span class="env-h">Hypothesis.</span> Write here.</div>'],
+    ]],
+  ];
+  function addLabSection(key) {
+    const col = doc.querySelector('.lab-report') || defaultContainer();
+    const cur = sel && sel.closest && sel.closest('.lab-report > .section');
+    const el = cur ? insertHTML(sectionHTML(key), 'after', cur) : insertHTML(sectionHTML(key), 'last', col);
+    if (el) toast('Added the section. Its contents link appears in the index on the site.');
+  }
+  const isLabPage = () => !!(doc && doc.querySelector('.lab-report, .lab-register'));
+  function showLabUI() {
+    $$('[data-lab-only]').forEach(e => (e.hidden = !isLabPage()));
+    renderLabPanel();
+  }
+
+  // ---------- report details (Page tab) ----------
+  const metaList = () => doc && doc.querySelector('.lab-report > dl.lab-meta, .lab-report dl.lab-meta:not(.compact)');
+  function labInfo() {
+    const info = { no: (doc.querySelector('.lab-no')?.textContent.match(/\d+/) || [''])[0], title: (doc.querySelector('.lab-report .masthead h1')?.textContent || '').trim() };
+    metaList()?.querySelectorAll(':scope > div').forEach(d => {
+      const k = (d.querySelector('dt')?.textContent || '').trim().toLowerCase();
+      const dd = d.querySelector('dd');
+      if (k && dd && !(k in info)) info[k] = (dd.textContent || '').trim();
+    });
+    return info;
+  }
+  function renderLabPanel() {
+    const rep = doc && doc.querySelector('.lab-report');
+    $('#lab-panel').hidden = !rep;
+    if (!rep) return;
+    if ($('#lab-panel').contains(document.activeElement)) return;
+    $('#lab-no').value = labInfo().no;
+    const host = $('#lab-fields'); host.innerHTML = '';
+    const dl = metaList(); if (!dl) return;
+    [...dl.querySelectorAll(':scope > div')].forEach(div => {
+      const dt = div.querySelector('dt'), dd = div.querySelector('dd'); if (!dt || !dd) return;
+      const key = dt.textContent.trim(), k = key.toLowerCase(), val = dd.textContent.trim();
+      const row = document.createElement('div'); row.className = 'labfield';
+      const name = document.createElement('input'); name.type = 'text'; name.value = key; name.title = 'Field name';
+      let ctl;
+      if (k === 'status' || k === 'severity') {
+        ctl = document.createElement('select');
+        const opts = k === 'status' ? LAB_STATUSES : ['—', 'Info', 'Low', 'Medium', 'High', 'Critical'];
+        ctl.innerHTML = [...new Set([...opts, val || '—'])].map(o => `<option>${esc(o)}</option>`).join('');
+        ctl.value = val || '—';
+      } else {
+        ctl = document.createElement('input');
+        ctl.type = k === 'date' ? 'date' : 'text';
+        if (k === 'kind') ctl.setAttribute('list', 'lab-kinds');
+        ctl.value = val;
+        const rich = [...dd.children].some(c => !c.matches('time, .sev, .status'));
+        if (rich) { ctl.disabled = true; ctl.value = ''; ctl.placeholder = 'formatted: edit it on the page'; }
+      }
+      const del = document.createElement('button'); del.textContent = '×'; del.title = 'Remove this field';
+      name.onchange = () => { if (name.value.trim()) { dt.textContent = name.value.trim(); record(); } };
+      ctl.onchange = () => {
+        const v = ctl.value.trim();
+        if (k === 'status') dd.innerHTML = statusHTML(v);
+        else if (k === 'severity') dd.innerHTML = sevHTML(v);
+        else if (k === 'date') dd.innerHTML = v ? `<time datetime="${esc(v)}">${esc(v)}</time>` : '—';
+        else dd.textContent = v || '—';
+        record();
+      };
+      del.onclick = () => { div.remove(); record(); renderLabPanel(); };
+      row.append(name, ctl, del); host.append(row);
+    });
+  }
+  function initLabUI() {
+    $('#lab-kinds').innerHTML = Object.keys(LAB_KINDS).map(k => `<option value="${esc(k)}">`).join('');
+    $('#le-kind').innerHTML = `<optgroup label="Security engineering">${Object.keys(LAB_KINDS).filter(k => k !== 'General lab report').map(k => `<option>${esc(k)}</option>`).join('')}</optgroup><optgroup label="Other"><option>General lab report</option></optgroup>`;
+    $('#le-date').value = today();
+    $('#lab-add-field').innerHTML = '<option value="">+ Add a field…</option>' + LAB_FIELDS.map(f => `<option>${esc(f)}</option>`).join('') + '<option value="__own">Your own field…</option>';
+    $('#lab-add-field').onchange = e => {
+      let f = e.target.value; e.target.value = '';
+      if (f === '__own') f = (prompt('Field name:') || '').trim();
+      const dl = metaList(); if (!f || !dl) return;
+      const v = f === 'Severity' ? sevHTML('—') : '—';
+      dl.insertAdjacentHTML('beforeend', `<div><dt>${esc(f)}</dt><dd>${v}</dd></div>`);
+      record(); renderLabPanel();
+    };
+    $('#lab-no').onchange = e => {
+      const n = e.target.value.trim(); const el = doc.querySelector('.lab-no');
+      if (el && n) { el.textContent = 'Lab ' + n; record(); }
+    };
+    $('#le-create').onclick = async () => {
+      const title = $('#le-title').value.trim();
+      if (!title) { toast('Give the entry a title first.', true); $('#le-title').focus(); return; }
+      const kind = $('#le-kind').value, date = $('#le-date').value || today();
+      let max = 0;
+      (await api('GET', '/__api/pages')).forEach(p => { const m = p.match(/^lab\/(\d+)-/); if (m) max = Math.max(max, +m[1]); });
+      const no = String(max + 1).padStart(3, '0');
+      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'entry';
+      const name = `lab/${no}-${slug}.html`;
+      await createPage(name, entryHTML({ no, title, kind, date }));
+      if (page === name) { await syncRegister(); $('#le-title').value = ''; toast(`Created Lab ${no}. It is listed in The Lab.`); }
+    };
+    $$('[data-sev]').forEach(b => b.onclick = () => {
+      const fnd = sel && sel.closest('.finding');
+      const v = b.dataset.sev, c = v.toLowerCase();
+      const badge = fnd ? fnd.querySelector(':scope > header .sev') : sel && sel.closest('.sev');
+      if (fnd) { SEV_NAMES.forEach(s => fnd.classList.remove(s.toLowerCase())); fnd.classList.add(c); }
+      if (badge) { badge.className = 'sev sev-' + c; badge.textContent = v; }
+      if (fnd || badge) { record(); renderInspector(); }
+    });
+  }
+  function renderSevBox() {
+    const t = sel && (sel.closest('.finding') || sel.closest('.sev'));
+    $('#sev-box').hidden = !t;
+    if (!t) return;
+    const cur = t.classList.contains('finding') ? SEV_NAMES.find(s => t.classList.contains(s.toLowerCase())) : t.textContent.trim();
+    $$('[data-sev]').forEach(b => b.classList.toggle('on', b.dataset.sev === cur));
+  }
+
+  // ---------- keeping The Lab's register in step with each entry ----------
+  function labBeforeSave() {
+    if (!doc || !doc.querySelector('.lab-report')) return;
+    const t = doc.querySelector('title'), h = labInfo().title;
+    if (t && h && (!t.textContent.trim() || / · The Lab$/.test(t.textContent))) t.textContent = h + ' · The Lab';
+  }
+  async function syncRegister() {
+    if (!doc || !doc.querySelector('.lab-report') || !/^lab\/[^/]+\.html$/.test(page) || page === 'lab/index.html') return;
+    const file = page.slice(4), info = labInfo();
+    const { exists, text } = await api('GET', '/__api/file?path=lab/index.html');
+    if (!exists) return;
+    const m = text.match(/(<tbody class="lab-rows">)([\s\S]*?)<\/tbody>/);
+    if (!m) return;
+    const tb = document.createElement('table'); tb.innerHTML = '<tbody>' + m[2] + '</tbody>';
+    const rows = new Map([...tb.querySelectorAll('tr[data-entry]')].map(r => [r.getAttribute('data-entry'), r.outerHTML]));
+    rows.set(file, `<tr data-entry="${esc(file)}" data-no="${esc(info.no)}"><td>${esc(info.no)}</td><td><a href="${esc(file)}">${esc(info.title || file)}</a></td><td class="kind">${esc(info.kind || '')}</td><td class="date">${esc(info.date || '')}</td><td>${info.status ? statusHTML(info.status) : ''}</td></tr>`);
+    const num = h => +((h.match(/data-no="(\d+)"/) || [0, 0])[1]);
+    const body = [...rows.values()].sort((a, b) => num(b) - num(a));
+    const out = text.replace(m[0], m[1] + '\n' + body.map(r => '            ' + r).join('\n') + '\n          </tbody>');
+    if (out !== text) await writeFile('lab/index.html', out);
+  }
+
   // ======================================================================
   // icon links: small SVG logos that are links (GitHub, LinkedIn, email…)
   // ======================================================================
@@ -1121,6 +1457,7 @@
   }
 
   const PALETTE = [
+    ...LAB_PALETTE,
     ['Text', [
       ['Heading', () => '<h2>Heading</h2>', true],
       ['Subheading', () => '<h3>Subheading</h3>', true],
@@ -1175,16 +1512,19 @@
   ];
   function buildPalette() {
     buildIconUI();
+    initLabUI();
     const host = $('#palette');
     for (const [group, items] of PALETTE) {
       const h = document.createElement('h4'); h.textContent = group; host.append(h);
       const box = document.createElement('div'); box.className = 'blocks'; host.append(box);
+      if (group.startsWith('Lab report')) { h.setAttribute('data-lab-only', ''); box.setAttribute('data-lab-only', ''); }
       for (const [name, make, after] of items) {
         const b = document.createElement('button'); box.append(b);
         if (make && make.icon) { b.className = 'withicon'; b.innerHTML = ICONS[make.icon].svg; b.append(' ' + name); } else b.textContent = name;
         b.onclick = () => {
           if (!doc) return;
           if (make && make.icon) { addIcon(make.icon); return; }
+          if (make && make.labSection) { addLabSection(make.labSection); return; }
           if (make === 'image') { replacing = false; openTab('images'); toast('Upload or pick an image or 3D model to insert it.'); return; }
           if (make === 'video') {
             const url = prompt('Video address (YouTube link or a video file URL):'); if (!url) return;
@@ -1475,6 +1815,7 @@
     $('#pg-title').value = doc.querySelector('title')?.textContent || '';
     $('#pg-desc').value = doc.querySelector('meta[name="description"]')?.getAttribute('content') || '';
     $('#pg-lang').value = doc.documentElement.getAttribute('lang') || '';
+    renderLabPanel();
   }
   $('#pg-title').onchange = e => {
     let t = doc.querySelector('title'); if (!t) { t = doc.createElement('title'); doc.head.append(t); }

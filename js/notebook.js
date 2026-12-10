@@ -3,7 +3,8 @@
 
 (() => {
   const sides = { general: document.getElementById('general'), personal: document.getElementById('personal') };
-  const tabs = [...document.querySelectorAll('.spine [role="tab"]')];
+  // on pages with one side (the Lab) the tabs are plain links, so only buttons switch sides
+  const tabs = [...document.querySelectorAll('.spine button[role="tab"]')];
   const menuBtn = document.getElementById('menu-btn');
   const active = () => sides[document.body.dataset.side];
 
@@ -11,7 +12,7 @@
   const setSide = (side, { scroll = true } = {}) => {
     if (!sides[side]) return;
     document.body.dataset.side = side;
-    Object.entries(sides).forEach(([k, el]) => (el.hidden = k !== side));
+    Object.entries(sides).forEach(([k, el]) => { if (el) el.hidden = k !== side; });
     tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.side === side)));
     if (scroll) window.scrollTo({ top: 0, behavior: 'instant' });
     spy();
