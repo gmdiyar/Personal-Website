@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Music · Personal</title>
+  <link rel="stylesheet" href="../css/notebook.css?v=24">
+</head>
+<body data-side="personal" data-form="music">
+
+<div class="rug" role="presentation"></div>
+
+<nav class="spine" aria-label="Sides of the notebook">
+  <span class="spine-end" aria-hidden="true"></span>
+  <div class="spine-tabs" role="tablist">
+    <a role="tab" href="../#general" aria-selected="false">Official</a>
+    <span class="sep" aria-hidden="true"></span>
+    <a role="tab" href="../#personal" aria-selected="true">Personal</a>
+  </div>
+  <span class="spine-end" aria-hidden="true"></span>
+</nav>
+
+<div class="side main" id="personal">
+
+  <!-- the art forms; this page's form is marked aria-current -->
+  <nav class="index" aria-label="Art forms">
+    <a class="index-item" href="literature.html">Literature</a>
+    <a class="index-item" href="poetry.html">Poetry</a>
+    <a class="index-item" href="art.html">Art</a>
+    <a class="index-item" href="music.html" aria-current="page">Music</a>
+    <a class="index-item" href="sculpture.html">Sculpture</a>
+  </nav>
+
+  <main class="content" id="p-top">
+    <div class="column">
+
+      <header class="masthead form-head">
+        <a class="form-back" href="../#personal">← All forms</a>
+        <h1>Music</h1>
+      </header>
+
+      <section class="section" id="p-music">
+        <!-- The music library: genres hold artists, artists hold albums, albums hold songs.
+             Add and edit them in the editor's Works tab. On the site it is shown as a browser
+             (genre, then artist, then album, then songs), with a timeline by era. -->
+        <div class="music-library" data-source=""><section class="genre work" data-work="genre" data-key="cloud-rap"><div class="genre-face" style="--c: #3b2f5c"><img src="../assets/uploads/cloud-rap-2.jpg" alt="" loading="lazy"></div><h3 class="w-title">Cloud rap</h3><div class="artists"><article class="artist work" data-work="artist" data-key="bladee"><div class="artist-face"><img src="../assets/uploads/bladee2-2.jpg" alt="" loading="lazy"></div><h4 class="w-title">Bladee</h4><div class="albums"><article class="record work" data-work="record" data-key="icedancer"><div class="sleeve has-img"><img src="../assets/uploads/icedancer.jpg" alt="" loading="lazy"></div><h5 class="w-title">Icedancer</h5><div class="by"><span class="w-year">2018</span></div><div class="w-note" hidden=""><p>This is a test of my commentary.</p></div><ol class="songs"><li class="song work" data-work="song"><span class="w-title">OKK</span><dl class="w-extra" hidden=""><div><dt>Length</dt><dd class="w-length">1:33</dd></div><div><dt>Written by</dt><dd class="w-writer">Bladee</dd></div></dl><div class="w-note" hidden=""><p>This is a commentary on OKK by Bladee. Very good song!</p></div></li><li class="song work" data-work="song"><span class="w-title">Close</span></li><li class="song work" data-work="song"><span class="w-title">Jaws</span></li></ol></article></div></article></div></section></div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<div class="rug" role="presentation"></div>
+<footer class="end"><a href="#" data-top="">RETURN TO TOP ↑</a></footer>
+
+<script src="../js/music.js?v=3"></script>
+<script src="../js/notebook.js?v=16"></script>
+
+
+
+</body></html>

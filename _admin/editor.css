@@ -151,3 +151,22 @@ details[open] > summary { margin-bottom: 6px; }
 .labfield input, .labfield select { min-width: 0; font-size: 12.5px; }
 .labfield input:first-child { color: var(--muted); }
 #lab-add-field { width: 100%; margin-top: 6px; }
+
+/* works */
+.worklist { display: grid; gap: 4px; }
+.workrow { display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 3px; align-items: center; }
+.workrow button { padding: 4px 7px; }
+.workrow .wr-name { text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; }
+.workrow .wr-name b { font-weight: 500; }
+.workrow .wr-name small { color: var(--muted); margin-left: 6px; }
+.workrow.on .wr-name { background: var(--blue-soft); border-color: var(--blue); }
+.workrow button:disabled { opacity: .35; cursor: default; }
+#works-body .req { color: var(--red); }
+.pickrow { display: flex; gap: 6px; align-items: center; margin-top: 3px; }
+.pickprev { width: 44px; height: 44px; flex: none; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: grid; place-items: center; background: #fafaf7; color: var(--text); }
+.pickprev:empty { display: none; }
+.pickprev img { width: 100%; height: 100%; object-fit: cover; }
+#works-body .field .row { margin: 3px 0 0; }
+#works-body .hex { font: 11px ui-monospace, Consolas, monospace; width: 90px; }
+.wf-sub { margin: 14px 0 2px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.wf-up-state { font-size: 12px; }

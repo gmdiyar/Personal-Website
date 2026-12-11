@@ -45,6 +45,11 @@
     .admin-sel { cursor: grab; }
     body.admin-dragmode, body.admin-dragmode * { cursor: grabbing !important; user-select: none !important; }
     body.admin-nodrop, body.admin-nodrop * { cursor: not-allowed !important; }
+    body.admin-samples [data-sample] { outline: 2px dashed #d97706 !important; outline-offset: 2px; }
+    #personal .section, .songs .form { display: block !important; }
+    .form-head::after { content: none !important; }
+    .works:empty { outline: 1px dashed #9ca3af; outline-offset: 4px; }
+    .works:empty::before { content: "Empty: add works in the Works tab"; display: block; padding: 20px; color: #6b6e67; font: 13px system-ui, sans-serif; text-align: center; }
     .admin-dragging, .admin-dragging * { opacity: .35 !important; pointer-events: none !important; }
   `;
 
@@ -132,6 +137,7 @@
     fillPageTab();
     showLabUI();
     showGrid();
+    if (!$('#tab-works').hidden) renderWorks();
     placeHandle();
     doc.defaultView.scrollTo(0, scrollY);
   }
@@ -157,7 +163,7 @@
     root.querySelectorAll('[data-admin]').forEach(n => n.remove());
     root.querySelectorAll('stl-viewer').forEach(v => { v.innerHTML = ''; });
     for (const el of [root, ...root.querySelectorAll('*')]) {
-      el.classList.remove('admin-sel', 'admin-hover', 'admin-empty', 'admin-moving', 'admin-dragging');
+      [...el.classList].filter(c => c.startsWith('admin-')).forEach(c => el.classList.remove(c));
       if (el.getAttribute('class') === '') el.removeAttribute('class');
       if (el.getAttribute('style') === '') el.removeAttribute('style');
       el.removeAttribute('contenteditable');
@@ -179,6 +185,18 @@
     return '<!DOCTYPE html>\n' + html.outerHTML + '\n';
   }
 
+  // The page may have been loaded before a stylesheet or script got a newer ?v= on disk
+  // (cache-busting). Keep whichever version number is higher so saving never rolls it back.
+  async function keepNewestAssets(html) {
+    try {
+      const { exists, text } = await api('GET', '/__api/file?path=' + encodeURIComponent(page));
+      if (!exists) return html;
+      const disk = {};
+      for (const m of text.matchAll(/([\w./-]+\.(?:css|js))\?v=(\d+)/g)) disk[m[1]] = Math.max(disk[m[1]] || 0, +m[2]);
+      return html.replace(/([\w./-]+\.(?:css|js))\?v=(\d+)/g, (all, f, v) => (disk[f] > +v ? `${f}?v=${disk[f]}` : all));
+    } catch { return html; }
+  }
+
   async function save() {
     if (editing) finishEdit();
     try {
@@ -189,7 +207,7 @@
       }
       if (dirty) {
         labBeforeSave();
-        await writeFile(page, serialize());
+        await writeFile(page, await keepNewestAssets(serialize()));
         try { await syncRegister(); } catch (e) { toast('Saved, but The Lab list was not updated: ' + e.message, true); return setDirty(false); }
       }
       setDirty(false);
@@ -236,6 +254,7 @@
     markEmpty();
     setDirty(true);
     renderLabPanel();
+    renderSamples();
   }
 
   function restore(s) {
@@ -389,7 +408,7 @@
   const FRAME_MSG = 'That is part of the page frame (the columns, top bar and rugs), so it stays put. Change it in the Code tab if you really mean to.';
   const isInline = (el) => (doc.defaultView.getComputedStyle(el).display || '').startsWith('inline');
   const sigOf = (el) => el.tagName + '.' + ([...el.classList].filter(c => !c.startsWith('admin-'))[0] || '');
-  const LIST_CLASSES = ['gallery', 'sculptures', 'forms', 'paths', 'lab', 'toc', 'secs', 'index-links', 'glosses', 'now', 'toc-local', 'readers', 'conventions', 'sub', 'index', 'icon-links', 'tags', 'lab-rows'];
+  const LIST_CLASSES = ['gallery', 'sculptures', 'forms', 'paths', 'lab', 'toc', 'secs', 'index-links', 'glosses', 'now', 'toc-local', 'readers', 'conventions', 'sub', 'index', 'icon-links', 'tags', 'lab-rows', 'pillars', 'shelf', 'records'];
 
   function dominantSig(p) {
     const counts = {};
@@ -1816,7 +1835,33 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
     $('#pg-desc').value = doc.querySelector('meta[name="description"]')?.getAttribute('content') || '';
     $('#pg-lang').value = doc.documentElement.getAttribute('lang') || '';
     renderLabPanel();
+    renderSamples();
   }
+  // sample content (marked data-sample) can be outlined, and cleared in one go
+  function renderSamples() {
+    const n = doc ? doc.querySelectorAll('[data-sample]').length : 0;
+    $('#sample-box').hidden = !n;
+    $('#sample-count').textContent = n;
+    if (doc) doc.body.classList.toggle('admin-samples', $('#sample-show').checked && n > 0);
+  }
+  $('#sample-show').onchange = renderSamples;
+  $('#sample-clear').onclick = () => {
+    const all = [...doc.querySelectorAll('[data-sample]')].filter(el => !el.parentElement.closest('[data-sample]'));
+    if (!all.length || !confirm(`Remove all ${all.length} pieces of sample content? (Undo can bring them back until you save.)`)) return;
+    select(null);
+    const lists = new Set(all.map(el => el.parentElement));
+    all.forEach(el => el.remove());
+    lists.forEach(p => { if (p.isConnected) tidySeparators(p); });
+    // menu links that pointed at removed sections go back to the form tiles
+    doc.querySelectorAll('a[href^="#"]').forEach(a => {
+      const id = a.getAttribute('href').slice(1);
+      if (id && !doc.getElementById(id)) {
+        const back = { 'p-shelf': '#p-literature', 'p-verse': '#p-poetry', 'p-records': '#p-music' }[id];
+        if (back) a.setAttribute('href', back); else if (a.closest('.toc-local')) a.closest('li').remove();
+      }
+    });
+    record(); renderSamples(); toast('Sample content removed.');
+  };
   $('#pg-title').onchange = e => {
     let t = doc.querySelector('title'); if (!t) { t = doc.createElement('title'); doc.head.append(t); }
     t.textContent = e.target.value; record();
@@ -1924,6 +1969,405 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
   });
 
   // ======================================================================
+  // works: standard entries for the Personal side's form pages
+  // Each kind has fixed fields; an entry is written with class "work",
+  // data-work="<kind>" and w-<field> parts, so it can be read back into the
+  // form for editing. Commentary (w-note) and extra facts (w-extra) are kept
+  // hidden on the page and shown in the entry's detail window.
+  // ======================================================================
+  const FORMS = [['literature', 'Literature'], ['poetry', 'Poetry'], ['art', 'Art'], ['music', 'Music'], ['sculpture', 'Sculpture']];
+  const WF = (key, label, type = 'text', extra = {}) => ({ key, label, type, ...extra });
+  const FACT = (key, label, ph) => WF(key, label, 'text', { fact: true, ph });
+  const NOTE = WF('note', 'Commentary (shown in the entry’s window)', 'note', { rows: 7 });
+  const WORK_KINDS = {
+    painting: { form: 'art', label: 'Painting', list: '.gallery', fields: [
+      WF('image', 'Picture of the painting', 'image', { required: true }), WF('title', 'Title', 'text', { required: true }),
+      WF('by', 'Painter'), WF('year', 'Year', 'text', { ph: 'e.g. 1779 or c. 1820' }),
+      FACT('medium', 'Medium', 'e.g. Oil on canvas'), FACT('size', 'Size', 'e.g. 102 × 127 cm'), FACT('place', 'Where it hangs', 'e.g. Musée d’Orsay, Paris'),
+      NOTE] },
+    bookgenre: { form: 'literature', label: 'Genre', list: '.lit-library', children: '.authors', fields: [
+      WF('title', 'Genre', 'text', { required: true }), WF('color', 'Tile colour', 'color', { def: '#6b2d1f' }),
+      WF('image', 'Tile picture (optional)', 'image'), WF('note', 'About this genre (shown on its page)', 'note', { rows: 5 })] },
+    author: { form: 'literature', label: 'Author', parent: 'bookgenre', inner: '.authors', children: '.books', fields: [
+      WF('parent', 'Genre', 'parent', { required: true }), WF('title', 'Name', 'text', { required: true }),
+      WF('image', 'Portrait (optional)', 'image'), FACT('lived', 'Lived', 'e.g. 1821–1881'), FACT('origin', 'From', 'e.g. Moscow'),
+      WF('note', 'About the author (shown on their page)', 'note', { rows: 6 })] },
+    book: { form: 'literature', label: 'Book', parent: 'author', inner: '.books', fields: [
+      WF('parent', 'Author', 'parent', { required: true }), WF('title', 'Title', 'text', { required: true }),
+      WF('year', 'Year', 'text', { ph: 'e.g. 1880' }), WF('era', 'Era or period (optional)', 'text', { ph: 'e.g. Early novels, Exile years' }),
+      WF('image', 'Cover photo (optional)', 'image'), WF('color', 'Cover colour (when there is no photo)', 'color', { def: '#134a30' }),
+      FACT('form', 'Form', 'e.g. Novel, Short stories'), FACT('translator', 'Translated by'), FACT('read', 'When I read it', 'e.g. Summer 2025'), NOTE] },
+    poem: { form: 'poetry', label: 'Poem', list: '.poems', fields: [
+      WF('title', 'Title', 'text', { required: true }), WF('by', 'Poet'), WF('year', 'Year'),
+      WF('text', 'The poem (one line per line; a blank line starts a new stanza)', 'lines', { required: true, rows: 10 }),
+      FACT('from', 'Collection', 'e.g. Leaves of Grass'), NOTE] },
+    quote: { form: 'poetry', label: 'Quotation', list: '.commonplace', fields: [
+      WF('text', 'Quotation', 'note', { required: true, rows: 4 }), WF('by', 'Author'), WF('source', 'From (book, poem…)'), WF('year', 'Year'), NOTE] },
+    genre: { form: 'music', label: 'Genre', list: '.music-library', children: '.artists', fields: [
+      WF('title', 'Genre', 'text', { required: true }), WF('color', 'Tile colour', 'color', { def: '#3b2f5c' }),
+      WF('image', 'Tile picture (optional)', 'image'), WF('note', 'About this genre (shown on its page)', 'note', { rows: 5 })] },
+    artist: { form: 'music', label: 'Artist', parent: 'genre', inner: '.artists', children: '.albums', fields: [
+      WF('parent', 'Genre', 'parent', { required: true }), WF('title', 'Name', 'text', { required: true }),
+      WF('image', 'Photo (optional)', 'image'), FACT('active', 'Years active', 'e.g. 1955–1991'), FACT('origin', 'From', 'e.g. Stockholm'),
+      WF('note', 'About the artist (shown on their page)', 'note', { rows: 6 })] },
+    record: { form: 'music', label: 'Album', parent: 'artist', inner: '.albums', children: '.songs', fields: [
+      WF('parent', 'Artist', 'parent', { required: true }), WF('title', 'Album', 'text', { required: true }),
+      WF('year', 'Year', 'text', { ph: 'e.g. 1959' }), WF('era', 'Era or period (optional)', 'text', { ph: 'e.g. Early years, Electric period' }),
+      WF('image', 'Cover art (optional)', 'image'), WF('color', 'Sleeve colour (when there is no cover art)', 'color', { def: '#1f3a5f' }),
+      FACT('label', 'Label'), FACT('length', 'Length', 'e.g. 45:44'), NOTE] },
+    song: { form: 'music', label: 'Song', parent: 'record', inner: '.songs', fields: [
+      WF('parent', 'Album', 'parent', { required: true }), WF('title', 'Song', 'text', { required: true }),
+      FACT('length', 'Length', 'e.g. 3:42'), FACT('feat', 'Featuring'), FACT('writer', 'Written by'), NOTE] },
+    sculpture: { form: 'sculpture', label: 'Sculpture', list: '.sculptures', fields: [
+      WF('media', '3D model (.stl) or a photo', 'media', { required: true }), WF('title', 'Title', 'text', { required: true }),
+      WF('by', 'Sculptor'), WF('year', 'Year'), FACT('material', 'Material', 'e.g. Marble'), FACT('place', 'Where it stands'), NOTE] },
+  };
+  let worksKind = null;      // kind shown in the tab
+  let worksEditing = null;   // entry element being edited, or null when adding
+
+  const formOfPage = () => (page.match(/^personal\/(\w+)\.html$/) || [])[1] || null;
+  const kindsOf = form => Object.keys(WORK_KINDS).filter(k => WORK_KINDS[k].form === form);
+  const sitePath = src => String(src || '').replace(/^(\.\.\/)+/, '').replace(/^\.\//, '').replace(/^\//, '');
+  const part = (el, cls) => {
+    if (el.matches('.' + cls)) return el;
+    const near = el.querySelector(`:scope > .${cls}, :scope > * > .${cls}`);
+    return near || (el.querySelector('.work') ? null : el.querySelector('.' + cls));
+  };
+  const partText = (el, cls) => part(el, cls)?.textContent.trim() || '';
+
+  function roman(n) {
+    let s = '';
+    for (const [v, r] of [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']])
+      while (n >= v) { s += r; n -= v; }
+    return s;
+  }
+  const paras = t => String(t || '').trim().split(/\n\s*\n/).filter(p => p.trim())
+    .map(p => `<p>${esc(p.trim()).replace(/\n/g, '<br>')}</p>`).join('');
+  function unparas(el) {
+    if (!el) return '';
+    return [...el.querySelectorAll('p')].map(p => {
+      const c = p.cloneNode(true); c.querySelectorAll('br').forEach(b => b.replaceWith('\n')); return c.textContent.trim();
+    }).join('\n\n');
+  }
+  const caption = v => `<i class="w-title">${esc(v.title)}</i>` + (v.by ? `, <span class="w-by">${esc(v.by)}</span>` : '') + (v.year ? `, <span class="w-year">${esc(v.year)}</span>` : '');
+  const byline = v => [v.by && `<span class="w-by">${esc(v.by)}</span>`, v.year && `<span class="w-year">${esc(v.year)}</span>`].filter(Boolean).join(' · ');
+  // the hidden parts every entry carries: extra facts, then commentary
+  function hiddenParts(kind, v) {
+    const facts = WORK_KINDS[kind].fields.filter(f => f.fact && v[f.key]);
+    const dl = facts.length ? `<dl class="w-extra" hidden>${facts.map(f => `<div><dt>${esc(f.label)}</dt><dd class="w-${f.key}">${esc(v[f.key])}</dd></div>`).join('')}</dl>` : '';
+    const note = v.note && v.note.trim() ? `<div class="w-note" hidden>${paras(v.note)}</div>` : '';
+    return dl + note;
+  }
+
+  function imageSize(path) {
+    return new Promise(res => { const i = new Image(); i.onload = () => res([i.naturalWidth, i.naturalHeight]); i.onerror = () => res([0, 0]); i.src = '/' + path; });
+  }
+
+  async function buildWork(kind, v) {
+    const attr = `class="%c work" data-work="${kind}"`;
+    const more = hiddenParts(kind, v);
+    switch (kind) {
+      case 'painting': {
+        const [w, h] = await imageSize(v.image);
+        const alt = esc(v.title + (v.by ? ', by ' + v.by : ''));
+        const full = v.full && v.image === v.imageWas ? ` data-full="${esc(rel(v.full))}"` : '';
+        return `<figure ${attr.replace('%c', 'plate')}><img src="${esc(rel(v.image))}"${full} alt="${alt}"${w ? ` width="${w}" height="${h}"` : ''} loading="lazy"><figcaption><b class="w-no">I.</b> ${caption(v)}</figcaption>${more}</figure>`;
+      }
+      case 'bookgenre': {
+        const img = v.image ? `<img src="${esc(rel(v.image))}" alt="" loading="lazy">` : '';
+        return `<section ${attr.replace('%c', 'genre')} data-key="${esc(v.key)}"><div class="genre-face" style="--c: ${esc(v.color)}">${img}</div><h3 class="w-title">${esc(v.title)}</h3>${more}<div class="authors"></div></section>`;
+      }
+      case 'author': {
+        const img = v.image ? `<img src="${esc(rel(v.image))}" alt="" loading="lazy">` : '';
+        return `<article ${attr.replace('%c', 'author')} data-key="${esc(v.key)}"><div class="author-face">${img}</div><h4 class="w-title">${esc(v.title)}</h4>${more}<div class="books"></div></article>`;
+      }
+      case 'book': {
+        const author = v.parentEl?.querySelector(':scope > .w-title')?.textContent.trim() || '';
+        const face = v.image
+          ? `<div class="cover has-img"><img src="${esc(rel(v.image))}" alt="" loading="lazy"></div>`
+          : `<div class="cover" style="--c: ${esc(v.color)}"><b>${esc(v.title)}</b><span>${esc(author)}</span></div>`;
+        const by = [v.year && `<span class="w-year">${esc(v.year)}</span>`, v.era && `<span class="w-era">${esc(v.era)}</span>`].filter(Boolean).join(' · ');
+        return `<article ${attr.replace('%c', 'book')}>${face}<h3 class="w-title">${esc(v.title)}</h3>${by ? `<div class="by">${by}</div>` : ''}${more}</article>`;
+      }
+      case 'poem': {
+        let stanza = false;
+        const lines = [];
+        for (const l of String(v.text).replace(/\s+$/, '').split('\n')) {
+          if (!l.trim()) { stanza = lines.length > 0; continue; }
+          lines.push(`<li${stanza ? ' class="stanza"' : ''}>${esc(l.trim())}</li>`); stanza = false;
+        }
+        return `<article ${attr.replace('%c', 'poem')}><div class="verse"><div class="ttl w-title">${esc(v.title)}</div><div class="by">${byline(v)}</div><ol>${lines.join('')}</ol></div>${more}</article>`;
+      }
+      case 'quote': {
+        const cite = [v.by && `<span class="w-by">${esc(v.by)}</span>`, v.source && `<span class="w-source">${esc(v.source)}</span>`, v.year && `<span class="w-year">${esc(v.year)}</span>`].filter(Boolean).join(', ');
+        return `<blockquote ${attr.replace('%c', 'quote')}><div class="w-text">${paras(v.text)}</div>${cite ? `<cite>${cite}</cite>` : ''}${more}</blockquote>`;
+      }
+      case 'genre': {
+        const img = v.image ? `<img src="${esc(rel(v.image))}" alt="" loading="lazy">` : '';
+        return `<section ${attr.replace('%c', 'genre')} data-key="${esc(v.key)}"><div class="genre-face" style="--c: ${esc(v.color)}">${img}</div><h3 class="w-title">${esc(v.title)}</h3>${more}<div class="artists"></div></section>`;
+      }
+      case 'artist': {
+        const img = v.image ? `<img src="${esc(rel(v.image))}" alt="" loading="lazy">` : '';
+        return `<article ${attr.replace('%c', 'artist')} data-key="${esc(v.key)}"><div class="artist-face">${img}</div><h4 class="w-title">${esc(v.title)}</h4>${more}<div class="albums"></div></article>`;
+      }
+      case 'record': {
+        const artist = v.parentEl?.querySelector(':scope > .w-title')?.textContent.trim() || '';
+        const face = v.image
+          ? `<div class="sleeve has-img"><img src="${esc(rel(v.image))}" alt="" loading="lazy"></div>`
+          : `<div class="sleeve" style="--c: ${esc(v.color)}"><b>${esc(v.title)}</b><span>${esc(artist)}</span></div>`;
+        const by = [v.year && `<span class="w-year">${esc(v.year)}</span>`, v.era && `<span class="w-era">${esc(v.era)}</span>`].filter(Boolean).join(' · ');
+        return `<article ${attr.replace('%c', 'record')} data-key="${esc(v.key)}">${face}<h5 class="w-title">${esc(v.title)}</h5>${by ? `<div class="by">${by}</div>` : ''}${more}<ol class="songs"></ol></article>`;
+      }
+      case 'song':
+        return `<li ${attr.replace('%c', 'song')}><span class="w-title">${esc(v.title)}</span>${more}</li>`;
+      case 'sculpture': {
+        const media = isModel(v.media)
+          ? (ensureViewerScript(), `<stl-viewer src="${esc(rel(v.media))}"></stl-viewer>`)
+          : `<img src="${esc(rel(v.media))}" alt="${esc(v.title)}" loading="lazy">`;
+        return `<figure ${attr.replace('%c', 'model')}>${media}<figcaption>${caption(v)}</figcaption>${more}</figure>`;
+      }
+    }
+  }
+
+  function readWork(el) {
+    const kind = el.dataset.work, K = WORK_KINDS[kind];
+    const v = { title: partText(el, 'w-title'), by: partText(el, 'w-by'), year: partText(el, 'w-year') };
+    v.note = unparas(el.querySelector(':scope > .w-note'));
+    for (const f of K.fields) if (f.fact) v[f.key] = el.querySelector(`:scope > .w-extra .w-${f.key}`)?.textContent.trim() || '';
+    const img = el.querySelector(':scope > .cover img, :scope > .sleeve img');
+    v.key = el.dataset.key || '';
+    if (K.parent) v.parent = el.parentElement?.closest(`[data-work="${K.parent}"]`)?.dataset.key || '';
+    if (['genre', 'artist', 'bookgenre', 'author'].includes(kind)) {
+      const f = el.querySelector(':scope > .genre-face, :scope > .artist-face, :scope > .author-face');
+      v.image = sitePath(f?.querySelector('img')?.getAttribute('src'));
+      v.color = (f?.style.getPropertyValue('--c') || '').trim() || K.fields.find(x => x.type === 'color')?.def;
+    }
+    if (kind === 'record' || kind === 'book') v.era = partText(el, 'w-era');
+    if (kind === 'painting') {
+      const im = el.querySelector('img');
+      v.image = v.imageWas = sitePath(im?.getAttribute('src'));
+      v.full = sitePath(im?.getAttribute('data-full'));
+    }
+    if (kind === 'book' || kind === 'record') {
+      v.image = img ? sitePath(img.getAttribute('src')) : '';
+      const face = el.querySelector(':scope > .cover, :scope > .sleeve');
+      v.color = (face?.style.getPropertyValue('--c') || '').trim() || K.fields.find(f => f.type === 'color').def;
+    }
+    if (kind === 'poem') v.text = [...el.querySelectorAll('.verse li')].map(li => (li.classList.contains('stanza') ? '\n' : '') + li.textContent.trim()).join('\n');
+    if (kind === 'quote') { v.text = unparas(el.querySelector('.w-text')); v.source = partText(el, 'w-source'); }
+    if (kind === 'sculpture') v.media = sitePath((el.querySelector('stl-viewer') || el.querySelector(':scope > img'))?.getAttribute('src'));
+    return v;
+  }
+
+  const worksList = kind => doc && doc.querySelector(WORK_KINDS[kind].list);
+  const worksOf = kind => {
+    if (WORK_KINDS[kind].parent) return doc ? [...doc.querySelectorAll(`[data-work="${kind}"]`)] : [];
+    const l = worksList(kind); return l ? [...l.querySelectorAll(`:scope > [data-work="${kind}"]`)] : [];
+  };
+  const byKey = (kind, key) => doc.querySelector(`[data-work="${kind}"][data-key="${CSS.escape(key)}"]`);
+  // where an entry sits, for the list: "Album · Artist"
+  function contextOf(el) {
+    const out = [];
+    for (let p = el.parentElement?.closest('[data-work]'); p; p = p.parentElement?.closest('[data-work]'))
+      out.push(p.querySelector(':scope > .w-title')?.textContent.trim());
+    return out.filter(Boolean).slice(0, 2).join(' · ');
+  }
+  function uniqueKey(kind, title, keep) {
+    const base = (String(title).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || kind);
+    let k = base, n = 2;
+    while (byKey(kind, k) && byKey(kind, k) !== keep) k = base + '-' + n++;
+    return k;
+  }
+  const lastParent = {};
+
+  function renumber() {
+    worksOf('painting').forEach((el, i) => { const b = el.querySelector('.w-no'); if (b) b.textContent = roman(i + 1) + '.'; });
+  }
+
+  async function commitWorks(msg, focus) {
+    renumber(); markEmpty(); record();
+    if (focus?.isConnected) { select(focus); focus.scrollIntoView({ block: 'center' }); }
+    renderWorks();
+    await save();
+    toast(msg);
+  }
+
+  // ---- the tab ----
+  function renderWorks() {
+    const box = $('#works-body');
+    const form = formOfPage();
+    $('#works-form').value = form || '';
+    if (!form) {
+      box.innerHTML = '<p class="hint">Pick an art form above to add and edit its works. Its page opens on the left.</p>';
+      return;
+    }
+    const kinds = kindsOf(form);
+    if (!kinds.includes(worksKind)) { worksKind = kinds[0]; worksEditing = null; }
+    if (worksEditing && !worksEditing.isConnected) worksEditing = null;
+    const K = WORK_KINDS[worksKind];
+    const items = worksOf(worksKind);
+    const an = /^[aeiou]/i.test(K.label) ? 'an' : 'a';
+    box.innerHTML = `
+      ${kinds.length > 1 ? `<div class="chips">${kinds.map(k => `<button data-kind="${k}" class="${k === worksKind ? 'on' : ''}">${WORK_KINDS[k].label}s</button>`).join('')}</div>` : ''}
+      <h4>${K.label}s on this page <span class="muted">(${items.length})</span></h4>
+      <div class="worklist">${items.length ? '' : `<p class="hint">None yet. Add the first one below.</p>`}</div>
+      <h4 id="wf-head">${worksEditing ? 'Edit ' + K.label.toLowerCase() : `Add ${an} ${K.label.toLowerCase()}`}</h4>
+      <div id="wf-fields"></div>
+      ${worksEditing ? '' : `<label class="field">Place it<select id="wf-where"><option value="end">At the end</option><option value="start">At the start</option></select></label>`}
+      <div class="row">
+        <button id="wf-go" class="primary">${worksEditing ? 'Save changes' : 'Add ' + K.label.toLowerCase()}</button>
+        ${worksEditing ? '<button id="wf-cancel">Cancel</button>' : ''}
+      </div>
+      <p class="hint">Visitors click an entry to open its window with every detail and your commentary. Changes are saved straight away; Undo (Ctrl+Z) still works, then press Save.</p>`;
+    box.querySelectorAll('[data-kind]').forEach(b => (b.onclick = () => { worksKind = b.dataset.kind; worksEditing = null; renderWorks(); }));
+
+    const list = box.querySelector('.worklist');
+    items.forEach((el, i) => {
+      const v = readWork(el);
+      const row = document.createElement('div');
+      row.className = 'workrow' + (el === worksEditing ? ' on' : '');
+      const ctx = K.parent ? contextOf(el) : [v.by, v.year].filter(Boolean).join(', ');
+      row.innerHTML = `<button class="wr-name" title="Show it on the page"><b>${esc(v.title || '(untitled)')}</b>${ctx ? `<small>${esc(ctx)}</small>` : ''}</button>
+        <button class="wr-up" title="Move up" ${i ? '' : 'disabled'}>↑</button><button class="wr-down" title="Move down" ${i < items.length - 1 ? '' : 'disabled'}>↓</button>
+        <button class="wr-edit" title="Edit">Edit</button><button class="wr-del danger" title="Delete">✕</button>`;
+      row.querySelector('.wr-name').onclick = () => { select(el); el.scrollIntoView({ block: 'center' }); };
+      row.querySelector('.wr-edit').onclick = () => { worksEditing = el; renderWorks(); select(el); el.scrollIntoView({ block: 'center' }); $('#wf-head').scrollIntoView({ block: 'start' }); };
+      row.querySelector('.wr-up').onclick = () => { el.previousElementSibling && el.after(el.previousElementSibling); commitWorks('Moved up.', el); };
+      row.querySelector('.wr-down').onclick = () => { el.nextElementSibling && el.before(el.nextElementSibling); commitWorks('Moved down.', el); };
+      row.querySelector('.wr-del').onclick = () => {
+        const inside = el.querySelectorAll('.work').length;
+        if (!confirm(`Delete “${v.title || 'this entry'}” from the page?${inside ? `\n\nEverything inside it goes too (${inside} entr${inside === 1 ? 'y' : 'ies'}).` : ''}\n\nUndo (Ctrl+Z) brings it back until you leave the editor.`)) return;
+        if (el === worksEditing) worksEditing = null;
+        if (sel && el.contains(sel)) select(null);
+        el.remove(); commitWorks('Deleted.');
+      };
+      list.append(row);
+    });
+
+    const values = worksEditing ? readWork(worksEditing) : {};
+    const fields = box.querySelector('#wf-fields');
+    fields._keep = { imageWas: values.imageWas, full: values.full };
+    let factsHead = false;
+    for (const f of K.fields) {
+      if (f.fact && !factsHead) { factsHead = true; const h = document.createElement('div'); h.className = 'wf-sub'; h.textContent = 'More details (optional, shown in the window)'; fields.append(h); }
+      fields.append(fieldUI(f, values[f.key]));
+    }
+    if (K.parent && !worksOf(K.parent).length) {
+      fields.innerHTML = `<p class="hint">Add ${/^[aeiou]/i.test(WORK_KINDS[K.parent].label) ? 'an' : 'a'} ${WORK_KINDS[K.parent].label.toLowerCase()} first; every ${K.label.toLowerCase()} belongs to one.</p>`;
+      box.querySelector('#wf-go').disabled = true;
+    }
+    box.querySelector('#wf-go').onclick = submitWork;
+    const cancel = box.querySelector('#wf-cancel');
+    if (cancel) cancel.onclick = () => { worksEditing = null; renderWorks(); };
+  }
+
+  function fieldUI(f, value) {
+    if (f.type === 'parent') {
+      const wrap = document.createElement('label');
+      wrap.className = 'field'; wrap.dataset.key = f.key;
+      const K = WORK_KINDS[worksKind];
+      const opts = worksOf(K.parent).map(p => {
+        const ctx = contextOf(p);
+        return `<option value="${esc(p.dataset.key)}">${esc(p.querySelector(':scope > .w-title')?.textContent.trim() || '')}${ctx ? ' · ' + esc(ctx) : ''}</option>`;
+      }).join('');
+      wrap.innerHTML = `${esc(f.label)} <span class="req">*</span><select>${opts}</select>`;
+      const s = wrap.querySelector('select');
+      // start from: the entry being edited, else the one selected on the page, else the last used
+      const fromSel = sel?.closest?.(`[data-work="${K.parent}"]`)?.dataset.key;
+      s.value = value || fromSel || lastParent[worksKind] || s.options[0]?.value || '';
+      return wrap;
+    }
+    const pickers = f.type === 'image' || f.type === 'media';
+    // a <label> would send every click inside it to its first control, so
+    // fields with an upload button are plain boxes
+    const wrap = document.createElement(pickers ? 'div' : 'label');
+    wrap.className = 'field'; wrap.dataset.key = f.key;
+    const star = f.required ? ' <span class="req">*</span>' : '';
+    if (f.type === 'text') wrap.innerHTML = `${esc(f.label)}${star}<input type="text" placeholder="${esc(f.ph || '')}">`;
+    if (f.type === 'note' || f.type === 'lines') wrap.innerHTML = `${esc(f.label)}${star}<textarea rows="${f.rows || 5}"></textarea>`;
+    if (f.type === 'color') wrap.innerHTML = `${esc(f.label)}<span class="row"><input type="color"><input type="text" class="hex"></span>`;
+    if (pickers) {
+      wrap.innerHTML = `${esc(f.label)}${star}<span class="pickrow"><span class="pickprev"></span><select></select></span>
+        <span class="row"><button type="button" class="wf-upload">Upload a file…</button><span class="muted wf-up-state"></span>
+        <input type="file" hidden accept="${f.type === 'media' ? 'image/*,.stl' : 'image/*'}"></span>`;
+      const s = wrap.querySelector('select'), file = wrap.querySelector('input[type=file]'), state = wrap.querySelector('.wf-up-state');
+      const prev = wrap.querySelector('.pickprev');
+      const showPrev = () => { prev.innerHTML = s.value && !isModel(s.value) ? `<img src="/${esc(s.value)}" alt="">` : (s.value ? '<b>3D</b>' : ''); };
+      const fill = async keep => {
+        const items = (await api('GET', '/__api/uploads')).filter(it => f.type === 'media' || it.kind === 'image');
+        const opts = items.map(it => it.path);
+        if (keep && !opts.includes(keep)) opts.unshift(keep);
+        s.innerHTML = `<option value="">${f.required ? 'Choose…' : 'None'}</option>` + opts.map(p => `<option value="${esc(p)}">${esc(p.split('/').pop())}${isModel(p) ? ' (3D)' : ''}</option>`).join('');
+        s.value = keep || ''; showPrev();
+      };
+      s.onchange = showPrev;
+      wrap.querySelector('.wf-upload').onclick = () => file.click();
+      file.onchange = async () => {
+        if (!file.files.length) return;
+        state.textContent = 'Uploading…';
+        const [p] = await upload([...file.files]); file.value = '';
+        state.textContent = p ? 'Uploaded.' : '';
+        if (p) await fill(p);
+      };
+      fill(value || '');
+      return wrap;
+    }
+    const input = wrap.querySelector('input, textarea');
+    if (f.type === 'color') {
+      const [c, hex] = wrap.querySelectorAll('input');
+      c.value = hex.value = rgbToHex(value || f.def);
+      c.oninput = () => (hex.value = c.value);
+      hex.onchange = () => { if (/^#[0-9a-f]{6}$/i.test(hex.value)) c.value = hex.value; };
+    } else input.value = value || '';
+    return wrap;
+  }
+
+  async function submitWork() {
+    const K = WORK_KINDS[worksKind], v = { ...($('#wf-fields')._keep || {}) };
+    for (const f of K.fields) {
+      const w = $(`#wf-fields [data-key="${f.key}"]`);
+      const ctl = f.type === 'color' ? w.querySelector('input[type=color]') : w.querySelector('select, textarea, input[type=text]');
+      v[f.key] = f.type === 'lines' && f.key === 'text' ? ctl.value : (ctl?.value || '').trim();
+      if (f.required && !String(v[f.key]).trim()) { toast(f.label.replace(/\s*\(.*\)$/, '') + ' is needed.', true); ctl?.focus(); return; }
+    }
+    let list;
+    if (K.parent) {
+      v.parentEl = byKey(K.parent, v.parent);
+      list = v.parentEl?.querySelector(':scope > ' + K.inner);
+      lastParent[worksKind] = v.parent;
+    } else list = worksList(worksKind);
+    if (!list) { toast(`This page has no place for ${K.label.toLowerCase()}s (${K.inner || K.list}).`, true); return; }
+    if (K.children) v.key = worksEditing?.dataset.key || uniqueKey(worksKind, v.title);
+    const tpl = doc.createElement('template');
+    tpl.innerHTML = await buildWork(worksKind, v);
+    const el = tpl.content.firstElementChild;
+    if (worksEditing) {
+      // keep what is inside it (a genre's artists, an album's songs)
+      const old = K.children && worksEditing.querySelector(':scope > ' + K.children);
+      if (old) el.querySelector(':scope > ' + K.children).replaceWith(old);
+      // an artist's new name shows on the sleeves of their albums
+      if (worksKind === 'artist') el.querySelectorAll('.albums > .record > .sleeve:not(.has-img) > span').forEach(sp => (sp.textContent = v.title));
+      if (worksKind === 'author') el.querySelectorAll('.books > .book > .cover:not(.has-img) > span').forEach(sp => (sp.textContent = v.title));
+      if (K.parent && worksEditing.parentElement !== list) { worksEditing.remove(); list.append(el); }
+      else worksEditing.replaceWith(el);
+      worksEditing = null; await commitWorks('Saved changes.', el); return;
+    }
+    if ($('#wf-where')?.value === 'start') list.prepend(el); else list.append(el);
+    await commitWorks(K.label + ' added.', el);
+  }
+
+  function initWorksUI() {
+    const s = $('#works-form');
+    s.innerHTML = '<option value="">Choose an art form…</option>' + FORMS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+    s.onchange = async () => {
+      if (!s.value) return;
+      const ok = await loadPage(`personal/${s.value}.html`);
+      if (!ok) s.value = formOfPage() || '';
+      worksEditing = null; renderWorks();
+    };
+  }
+
+  // ======================================================================
   // chrome: tabs, sides, widths, guides
   // ======================================================================
   function openTab(name) {
@@ -1932,6 +2376,7 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
     if (name === 'images') refreshLibrary();
     if (name === 'theme') renderTheme();
     if (name === 'code') refreshFiles().then(loadCode);
+    if (name === 'works') renderWorks();
   }
   $$('.tabs button').forEach(b => (b.onclick = () => openTab(b.dataset.tab)));
   $$('.topbar [data-side]').forEach(b => (b.onclick = () => { if (doc) { applySide(b.dataset.side); doc.defaultView.scrollTo(0, 0); } }));
@@ -1953,6 +2398,7 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
   // ======================================================================
   buildProps();
   buildPalette();
+  initWorksUI();
   (async () => {
     try {
       await refreshPages();

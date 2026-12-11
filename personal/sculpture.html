@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sculpture · Personal</title>
+  <link rel="stylesheet" href="../css/notebook.css?v=24">
+</head>
+<body data-side="personal" data-form="sculpture">
+
+<div class="rug" role="presentation"></div>
+
+<nav class="spine" aria-label="Sides of the notebook">
+  <span class="spine-end" aria-hidden="true"></span>
+  <div class="spine-tabs" role="tablist">
+    <a role="tab" href="../#general" aria-selected="false">Official</a>
+    <span class="sep" aria-hidden="true"></span>
+    <a role="tab" href="../#personal" aria-selected="true">Personal</a>
+  </div>
+  <span class="spine-end" aria-hidden="true"></span>
+</nav>
+
+<div class="side main" id="personal">
+
+  <!-- the art forms; this page's form is marked aria-current -->
+  <nav class="index" aria-label="Art forms">
+    <a class="index-item" href="literature.html">Literature</a>
+    <a class="index-item" href="poetry.html">Poetry</a>
+    <a class="index-item" href="art.html">Art</a>
+    <a class="index-item" href="music.html">Music</a>
+    <a class="index-item" href="sculpture.html" aria-current="page">Sculpture</a>
+  </nav>
+
+  <main class="content" id="p-top">
+    <div class="column">
+
+      <header class="masthead form-head">
+        <a class="form-back" href="../#personal">← All forms</a>
+        <h1>Sculpture</h1>
+      </header>
+
+      <section class="section" id="p-sculptures">
+        <header><h2>Sculptures</h2></header>
+        <!-- Add, edit and reorder works in the editor's Works tab; each entry follows the same standard. -->
+        <div class="sculptures works">
+          <figure class="model work" data-work="sculpture"><stl-viewer src="../assets/uploads/dying_gladiator.stl"></stl-viewer><figcaption><i class="w-title">Dying Gladiator</i></figcaption></figure>
+          <figure class="model work" data-work="sculpture"><stl-viewer src="../assets/uploads/laocoon.stl"></stl-viewer><figcaption><i class="w-title">Laocoön</i></figcaption></figure>
+        </div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<div class="rug" role="presentation"></div>
+<footer class="end"><a href="#" data-top="">RETURN TO TOP ↑</a></footer>
+
+<script src="../js/notebook.js?v=16"></script>
+<script type="module" src="../js/stl-viewer.js?v=8"></script>
+</body></html>

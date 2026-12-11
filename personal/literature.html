@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Literature · Personal</title>
+  <link rel="stylesheet" href="../css/notebook.css?v=24">
+</head>
+<body data-side="personal" data-form="literature">
+
+<div class="rug" role="presentation"></div>
+
+<nav class="spine" aria-label="Sides of the notebook">
+  <span class="spine-end" aria-hidden="true"></span>
+  <div class="spine-tabs" role="tablist">
+    <a role="tab" href="../#general" aria-selected="false">Official</a>
+    <span class="sep" aria-hidden="true"></span>
+    <a role="tab" href="../#personal" aria-selected="true">Personal</a>
+  </div>
+  <span class="spine-end" aria-hidden="true"></span>
+</nav>
+
+<div class="side main" id="personal">
+
+  <!-- the art forms; this page's form is marked aria-current -->
+  <nav class="index" aria-label="Art forms">
+    <a class="index-item" href="literature.html" aria-current="page">Literature</a>
+    <a class="index-item" href="poetry.html">Poetry</a>
+    <a class="index-item" href="art.html">Art</a>
+    <a class="index-item" href="music.html">Music</a>
+    <a class="index-item" href="sculpture.html">Sculpture</a>
+  </nav>
+
+  <main class="content" id="p-top">
+    <div class="column">
+
+      <header class="masthead form-head">
+        <a class="form-back" href="../#personal">← All forms</a>
+        <h1>Literature</h1>
+      </header>
+
+      <section class="section" id="p-books">
+        <!-- The literature library: genres hold authors, authors hold their books.
+             Add and edit them in the editor's Works tab. On the site it is shown as a browser
+             (genre, then author, then books), with a timeline by era. Each book opens its own window. -->
+        <div class="lit-library" data-source=""></div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<div class="rug" role="presentation"></div>
+<footer class="end"><a href="#" data-top="">RETURN TO TOP ↑</a></footer>
+
+<script src="../js/literature.js?v=2"></script>
+<script src="../js/notebook.js?v=16"></script>
+</body></html>

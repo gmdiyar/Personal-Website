@@ -3,7 +3,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title></title>
-  <link rel="stylesheet" href="./css/notebook.css?v=6">
+  <link rel="stylesheet" href="./css/notebook.css?v=24">
 </head>
 <body data-side="general">
 
@@ -120,117 +120,22 @@
      ###################################################################### -->
 <div class="side main" id="personal" role="tabpanel" aria-labelledby="tab-personal" hidden="">
 
-  <nav class="index" aria-label="Index of works">
-    <div class="index-head">
-      <!-- <a class="who" href="#p-top">Your Name</a> -->
-      
-    </div>
-    <div class="dash"></div>
-
-    <a class="index-item" href="#p-literature"><span class="num">I</span>Literature</a>
-    <a class="index-item" href="#p-poetry"><span class="num">II</span>Poetry</a>
-    <a class="index-item" href="#p-art"><span class="num">III</span>Art</a>
-    <a class="index-item" href="#p-music"><span class="num">IV</span>Music</a>
-    <div class="dash"></div>
-
-    <div class="index-foot">
-      <ul class="index-links">
-        <li><a href="#p-gallery">The Gallery</a></li>
-        <li><a href="#p-sculptures">Sculptures</a></li>
-        <li><a href="#p-about">Afterword</a></li>
-      </ul>
-    </div>
+  <!-- one pillar per art form; each opens that form's page in personal/.
+       Swap a pillar's picture by selecting it in the editor and choosing another image. -->
+  <nav class="pillars" aria-label="Art forms">
+    <a class="pillar" href="personal/literature.html"><img src="assets/pillars/literature.jpg?v=2" alt="" style="object-position: 22% 50%"><span class="pillar-name">Literature</span></a>
+    <a class="pillar" href="personal/poetry.html"><img src="assets/pillars/poetry.jpg" alt="" style="object-position: 38% 50%"><span class="pillar-name">Poetry</span></a>
+    <a class="pillar" href="personal/art.html"><img src="assets/pillars/art.jpg" alt="" style="object-position: 32% 50%"><span class="pillar-name">Art</span></a>
+    <a class="pillar" href="personal/music.html"><img src="assets/pillars/music.jpg" alt="" style="object-position: 60% 50%"><span class="pillar-name">Music</span></a>
+    <a class="pillar" href="personal/sculpture.html"><img src="assets/pillars/sculpture.jpg?v=2" alt="" style="object-position: 50% 50%"><span class="pillar-name">Sculpture</span></a>
   </nav>
-
-  <div class="divider"></div>
-
-  <main class="content" id="p-top">
-    <div class="column">
-
-      <header class="masthead">
-        <!-- <h1>Title</h1>
-             <p class="subtitle">Subtitle</p> -->
-      </header>
-
-
-      <section class="section" id="p-preface">
-        <header><h2>Preface</h2></header>
-        <div>
-            <!-- <p class="dropcap">First paragraph.</p> -->
-          </div>
-      </section>
-
-      <section class="section" id="p-contents">
-        <header><h2>The Works, by Form</h2></header>
-        <!-- WORK (add inside any <ol> below):  <li><i>Title</i><span>year</span></li> -->
-        <div class="forms">
-          <div class="form" id="p-literature"><h3>Literature</h3><ol></ol></div>
-          <div class="form" id="p-poetry"><h3>Poetry</h3><ol></ol></div>
-          <div class="form" id="p-art"><h3>Art</h3><ol></ol></div>
-          <div class="form" id="p-music"><h3>Music</h3><ol></ol></div>
-        </div>
-      </section>
-
-      <section class="section" id="p-gallery">
-        <header><h2>The Gallery</h2></header>
-        <div class="gallery">
-          <!-- PLATE (put images in ./assets/):
-          <figure class="plate"><img src="./assets/file.jpg" alt="Describe it"><figcaption><b>I.</b> Title, year.</figcaption></figure>
-          -->
-        </div>
-      </section>
-
-      <section class="section" id="p-sculptures">
-        <header><h2>Sculptures</h2></header>
-        <!-- MODEL (upload .stl files in the admin's Media tab, or copy this):
-          <figure class="model"><stl-viewer src="assets/uploads/file.stl"></stl-viewer><figcaption>Title</figcaption></figure>
-        -->
-        <div class="sculptures">
-          <figure class="model"><stl-viewer src="assets/uploads/dying_gladiator.stl"></stl-viewer><figcaption>Dying Gladiator</figcaption></figure>
-          <figure class="model"><stl-viewer src="assets/uploads/laocoon.stl"></stl-viewer><figcaption>Laocoön</figcaption></figure>
-        </div>
-      </section>
-
-      <!-- ANNOTATED POEM (for use on poem pages):
-        <div class="verse">
-          <div class="ttl">Title</div><div class="by">AUTHOR</div>
-          <ol>
-            <li>Line one<sup>1</sup></li>
-            <li class="stanza">First line of a new stanza</li>
-          </ol>
-        </div>
-        <h3>Commentary</h3>
-        <ol class="glosses"><li><b>1 · l. 1</b><span>Gloss.</span></li></ol>
-      -->
-
-      <section class="section" id="p-about">
-        <header><h2>Afterword</h2></header>
-        <!-- <p>…</p> -->
-      </section>
-
-    </div>
-  </main>
-
-  <div class="divider"></div>
-
-  <aside class="right" aria-label="Marginalia">
-    <section>
-      <ul class="toc-local">
-        <li><a href="#p-preface">Preface</a></li>
-        <li><a href="#p-contents">The works, by form</a></li>
-        <li><a href="#p-gallery">The Gallery</a></li>
-        <li><a href="#p-sculptures">Sculptures</a></li>
-        <li><a href="#p-about">Afterword</a></li>
-      </ul>
-    </section>
-  </aside>
 </div>
 
 <div class="rug" role="presentation"></div>
 <footer class="end"><a href="#" data-top="">RETURN TO TOP ↑</a></footer>
 
-<script src="./js/notebook.js?v=6"></script>
-<script type="module" src="./js/stl-viewer.js?v=6"></script>
+<script src="./js/notebook.js?v=7"></script>
+<script type="module" src="./js/stl-viewer.js?v=7"></script>
 
 
 

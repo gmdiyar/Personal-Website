@@ -44,6 +44,7 @@
     <nav class="tabs" role="tablist">
       <button data-tab="element" class="on">Element</button>
       <button data-tab="add">Add</button>
+      <button data-tab="works">Works</button>
       <button data-tab="images">Media</button>
       <button data-tab="theme">Theme</button>
       <button data-tab="page">Page</button>
@@ -262,6 +263,11 @@
     </section>
 
     <!-- IMAGES -->
+    <section class="tab" id="tab-works" hidden>
+      <label class="field">Art form<select id="works-form"></select></label>
+      <div id="works-body"></div>
+    </section>
+
     <section class="tab" id="tab-images" hidden>
       <div class="drop" id="drop">
         <p><strong>Drop images or .stl 3D models here</strong> or</p>
@@ -325,6 +331,12 @@
       <label class="field">Browser tab title<input type="text" id="pg-title"></label>
       <label class="field">Description (for search engines)<textarea id="pg-desc" rows="3"></textarea></label>
       <label class="field">Language code<input type="text" id="pg-lang"></label>
+      <div id="sample-box" hidden>
+        <h4>Sample content</h4>
+        <p class="hint"><span id="sample-count"></span> pieces of sample content are on this page, to show how full sections look. Replace them with your own, or clear them all.</p>
+        <label class="check"><input type="checkbox" id="sample-show"> Outline sample content</label>
+        <div class="row"><button id="sample-clear" class="danger">Remove all sample content</button></div>
+      </div>
       <h4>Tidy up</h4>
       <p class="hint">Clears leftover offsets that push things out of place, and stray separators or empty lines left in lists.</p>
       <div class="row"><button id="tidy">Tidy up layout</button></div>
