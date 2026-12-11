@@ -333,7 +333,7 @@
   // entries kept as a hidden source (the music library) are not clicked directly
   const works = () => [...document.querySelectorAll('.work[data-work]')].filter(w => !w.closest('[data-source]'));
   if (!document.querySelector('.work[data-work]')) return;
-  const KIND = { painting: ['Painting', 'Painter'], book: ['Book', 'Author'], poem: ['Poem', 'Poet'], quote: ['Quotation', 'Author'],
+  const KIND = { painting: ['Painting', 'Painter'], book: ['Book', 'Author'], poem: ['Poem', 'Poet'], quote: ['Quotation', 'Author'], film: ['Film', 'Director'],
     record: ['Album', 'Artist'], song: ['Song', 'Artist'], artist: ['Artist', ''], sculpture: ['Sculpture', 'Sculptor'] };
 
   const d = document.createElement('div');
@@ -387,10 +387,10 @@
     const media = q('.detail-media'); media.innerHTML = ''; media.className = 'detail-media';
     let pic = null;
     if (kind === 'painting' || (kind === 'sculpture' && el.querySelector(':scope > img'))) pic = el.querySelector('img');
-    else if (kind === 'book' || kind === 'record') {
+    else if (kind === 'book' || kind === 'film' || kind === 'record') {
       const face = el.querySelector('.cover, .sleeve');
       pic = face?.querySelector('img') || null;
-      if (!pic && face) { const w = document.createElement('div'); w.className = kind; w.append(face.cloneNode(true)); media.append(w); media.classList.add('is-' + kind); }
+      if (!pic && face) { const look = kind === 'film' ? 'book' : kind; const w = document.createElement('div'); w.className = look; w.append(face.cloneNode(true)); media.append(w); media.classList.add('is-' + look); }
     } else if (kind === 'sculpture') {
       const m = el.querySelector('stl-viewer');
       if (m) { const nm = document.createElement('stl-viewer'); nm.setAttribute('src', m.getAttribute('src')); media.append(nm); media.classList.add('is-model'); }

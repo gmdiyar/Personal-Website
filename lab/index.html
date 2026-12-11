@@ -3,8 +3,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>The Lab</title>
-  <link rel="stylesheet" href="../css/notebook.css?v=6">
-  <link rel="stylesheet" href="../css/lab.css?v=1">
+  <link rel="stylesheet" href="../css/notebook.css?v=37">
+  <link rel="stylesheet" href="../css/lab.css?v=3">
 </head>
 <body data-side="general" data-lab="register">
 
@@ -43,18 +43,21 @@
 
       
 
-      <h2 style="text-align: center; font-size: 40px;"><span style="font-weight: normal;">The Lab</span></h2><section class="section" id="lab-entries" style="padding: 8px;">
-        <header><h2 style="text-align: left;">Entries</h2></header>
+      <header class="masthead"></header>
+
+      <!-- laid out exactly like the home page's Introduction: an empty masthead, then a section with a centred heading -->
+      <section class="section" id="lab-entries">
+        <header><h2 style="text-align: center;">The Lab</h2></header>
         <div class="lab-tools">
           <input type="search" id="lab-search" placeholder="Search entries" aria-label="Search entries">
           <div class="lab-filters" id="lab-filters" aria-label="Filter by kind"></div>
         </div>
         <table class="lab-register">
-          <thead><tr><th>No.</th><th>Title</th><th>Kind</th><th>Date</th><th>Status</th></tr></thead>
+          <thead><tr><th>Title</th><th>Kind</th><th>Date</th></tr></thead>
           <!-- Rows are kept up to date by the site editor: make a new entry in its Page tab,
                and every save of an entry updates its row here. -->
           <tbody class="lab-rows">
-            <tr data-entry="001-test.html" data-no="001"><td>001</td><td><a href="001-test.html">Test</a></td><td class="kind">Penetration test</td><td class="date">2026-12-10</td><td><span class="status">Draft</span></td></tr>
+            <tr data-entry="001-test.html" data-no="001"><td><a href="001-test.html">Test</a></td><td class="kind">Penetration test</td><td class="date">2026-12-10</td></tr>
           </tbody>
         </table>
         <p class="lab-empty" id="lab-none" hidden="">No entries match.</p>
@@ -82,7 +85,7 @@
 <div class="rug" role="presentation"></div>
 <footer class="end"><a href="#" data-top="">RETURN TO TOP ↑</a></footer>
 
-<script src="../js/notebook.js?v=6"></script>
+<script src="../js/notebook.js?v=18"></script>
 <script src="../js/lab.js?v=1"></script>
 
 </body></html>

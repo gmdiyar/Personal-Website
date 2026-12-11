@@ -3,7 +3,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Literature · Personal</title>
-  <link rel="stylesheet" href="../css/notebook.css?v=24">
+  <link rel="stylesheet" href="../css/notebook.css?v=37">
 </head>
 <body data-side="personal" data-form="literature">
 
@@ -27,22 +27,19 @@
     <a class="index-item" href="poetry.html">Poetry</a>
     <a class="index-item" href="art.html">Art</a>
     <a class="index-item" href="music.html">Music</a>
+    <a class="index-item" href="movies.html">Movies</a>
     <a class="index-item" href="sculpture.html">Sculpture</a>
   </nav>
 
   <main class="content" id="p-top">
     <div class="column">
 
-      <header class="masthead form-head">
-        <a class="form-back" href="../#personal">← All forms</a>
-        <h1>Literature</h1>
-      </header>
+      <h1 class="vh">Literature</h1>
 
       <section class="section" id="p-books">
-        <!-- The literature library: genres hold authors, authors hold their books.
-             Add and edit them in the editor's Works tab. On the site it is shown as a browser
-             (genre, then author, then books), with a timeline by era. Each book opens its own window. -->
-        <div class="lit-library" data-source=""></div>
+        <!-- The shelf: one entry per book. Add and edit them in the editor's Works tab;
+             each book opens its own window. -->
+        <div class="shelf works"><article class="book work" data-work="book"><div class="cover has-img"><img src="../assets/uploads/a-gentle-creature-2.jpg" alt="" loading="lazy"></div><h3 class="w-title">A Gentle Creature</h3><div class="by"><span class="w-by">Fyodor Dostoevsky</span> · <span class="w-year">1876</span></div><dl class="w-extra" hidden=""><div><dt>Form</dt><dd class="w-form">Short stories</dd></div><div><dt>Translated by</dt><dd class="w-translator">Alan Myers</dd></div></dl></article></div>
       </section>
 
     </div>
@@ -52,6 +49,6 @@
 <div class="rug" role="presentation"></div>
 <footer class="end"><a href="#" data-top="">RETURN TO TOP ↑</a></footer>
 
-<script src="../js/literature.js?v=2"></script>
-<script src="../js/notebook.js?v=16"></script>
+<script src="../js/notebook.js?v=18"></script>
+
 </body></html>

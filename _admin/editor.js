@@ -185,15 +185,21 @@
     return '<!DOCTYPE html>\n' + html.outerHTML + '\n';
   }
 
-  // The page may have been loaded before a stylesheet or script got a newer ?v= on disk
-  // (cache-busting). Keep whichever version number is higher so saving never rolls it back.
-  async function keepNewestAssets(html) {
+  // Stylesheets and scripts carry a ?v= number so browsers fetch the new copy after a change.
+  // A page saved from an older copy, or one that was never bumped (The Lab, new entries), could
+  // keep an old number and look out of step with the rest of the site. On every save and every
+  // new page, each shared file gets the highest number found on this page, the home page or
+  // any Personal page, so all pages always load the same current styles.
+  async function keepNewestAssets(html, path = page) {
     try {
-      const { exists, text } = await api('GET', '/__api/file?path=' + encodeURIComponent(page));
-      if (!exists) return html;
-      const disk = {};
-      for (const m of text.matchAll(/([\w./-]+\.(?:css|js))\?v=(\d+)/g)) disk[m[1]] = Math.max(disk[m[1]] || 0, +m[2]);
-      return html.replace(/([\w./-]+\.(?:css|js))\?v=(\d+)/g, (all, f, v) => (disk[f] > +v ? `${f}?v=${disk[f]}` : all));
+      const key = f => f.split('/').pop();
+      const newest = {};
+      const scan = t => { for (const m of t.matchAll(/([\w./-]+\.(?:css|js))\?v=(\d+)/g)) newest[key(m[1])] = Math.max(newest[key(m[1])] || 0, +m[2]); };
+      for (const f of [path, 'index.html', 'personal/music.html', 'personal/art.html']) {
+        const { exists, text } = await api('GET', '/__api/file?path=' + encodeURIComponent(f));
+        if (exists) scan(text);
+      }
+      return html.replace(/([\w./-]+\.(?:css|js))\?v=(\d+)/g, (all, f, v) => (newest[key(f)] > +v ? `${f}?v=${newest[key(f)]}` : all));
     } catch { return html; }
   }
 
@@ -1107,7 +1113,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${esc(title)} · The Lab</title>
   <link rel="stylesheet" href="../css/notebook.css?v=6">
-  <link rel="stylesheet" href="../css/lab.css?v=1">
+  <link rel="stylesheet" href="../css/lab.css?v=3">
 </head>
 <body data-side="general" data-lab="entry">
 
@@ -1295,7 +1301,7 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
       const no = String(max + 1).padStart(3, '0');
       const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'entry';
       const name = `lab/${no}-${slug}.html`;
-      await createPage(name, entryHTML({ no, title, kind, date }));
+      await createPage(name, await keepNewestAssets(entryHTML({ no, title, kind, date }), name));
       if (page === name) { await syncRegister(); $('#le-title').value = ''; toast(`Created Lab ${no}. It is listed in The Lab.`); }
     };
     $$('[data-sev]').forEach(b => b.onclick = () => {
@@ -1330,7 +1336,7 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
     if (!m) return;
     const tb = document.createElement('table'); tb.innerHTML = '<tbody>' + m[2] + '</tbody>';
     const rows = new Map([...tb.querySelectorAll('tr[data-entry]')].map(r => [r.getAttribute('data-entry'), r.outerHTML]));
-    rows.set(file, `<tr data-entry="${esc(file)}" data-no="${esc(info.no)}"><td>${esc(info.no)}</td><td><a href="${esc(file)}">${esc(info.title || file)}</a></td><td class="kind">${esc(info.kind || '')}</td><td class="date">${esc(info.date || '')}</td><td>${info.status ? statusHTML(info.status) : ''}</td></tr>`);
+    rows.set(file, `<tr data-entry="${esc(file)}" data-no="${esc(info.no)}"><td><a href="${esc(file)}">${esc(info.title || file)}</a></td><td class="kind">${esc(info.kind || '')}</td><td class="date">${esc(info.date || '')}</td></tr>`);
     const num = h => +((h.match(/data-no="(\d+)"/) || [0, 0])[1]);
     const body = [...rows.values()].sort((a, b) => num(b) - num(a));
     const out = text.replace(m[0], m[1] + '\n' + body.map(r => '            ' + r).join('\n') + '\n          </tbody>');
@@ -1975,7 +1981,7 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
   // form for editing. Commentary (w-note) and extra facts (w-extra) are kept
   // hidden on the page and shown in the entry's detail window.
   // ======================================================================
-  const FORMS = [['literature', 'Literature'], ['poetry', 'Poetry'], ['art', 'Art'], ['music', 'Music'], ['sculpture', 'Sculpture']];
+  const FORMS = [['literature', 'Literature'], ['poetry', 'Poetry'], ['art', 'Art'], ['music', 'Music'], ['movies', 'Movies'], ['sculpture', 'Sculpture']];
   const WF = (key, label, type = 'text', extra = {}) => ({ key, label, type, ...extra });
   const FACT = (key, label, ph) => WF(key, label, 'text', { fact: true, ph });
   const NOTE = WF('note', 'Commentary (shown in the entry’s window)', 'note', { rows: 7 });
@@ -1985,18 +1991,20 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
       WF('by', 'Painter'), WF('year', 'Year', 'text', { ph: 'e.g. 1779 or c. 1820' }),
       FACT('medium', 'Medium', 'e.g. Oil on canvas'), FACT('size', 'Size', 'e.g. 102 × 127 cm'), FACT('place', 'Where it hangs', 'e.g. Musée d’Orsay, Paris'),
       NOTE] },
-    bookgenre: { form: 'literature', label: 'Genre', list: '.lit-library', children: '.authors', fields: [
-      WF('title', 'Genre', 'text', { required: true }), WF('color', 'Tile colour', 'color', { def: '#6b2d1f' }),
-      WF('image', 'Tile picture (optional)', 'image'), WF('note', 'About this genre (shown on its page)', 'note', { rows: 5 })] },
-    author: { form: 'literature', label: 'Author', parent: 'bookgenre', inner: '.authors', children: '.books', fields: [
-      WF('parent', 'Genre', 'parent', { required: true }), WF('title', 'Name', 'text', { required: true }),
-      WF('image', 'Portrait (optional)', 'image'), FACT('lived', 'Lived', 'e.g. 1821–1881'), FACT('origin', 'From', 'e.g. Moscow'),
-      WF('note', 'About the author (shown on their page)', 'note', { rows: 6 })] },
-    book: { form: 'literature', label: 'Book', parent: 'author', inner: '.books', fields: [
-      WF('parent', 'Author', 'parent', { required: true }), WF('title', 'Title', 'text', { required: true }),
-      WF('year', 'Year', 'text', { ph: 'e.g. 1880' }), WF('era', 'Era or period (optional)', 'text', { ph: 'e.g. Early novels, Exile years' }),
+    book: { form: 'literature', label: 'Book', list: '.shelf', fields: [
+      WF('title', 'Title', 'text', { required: true }), WF('by', 'Author'), WF('year', 'Year', 'text', { ph: 'e.g. 1880' }),
       WF('image', 'Cover photo (optional)', 'image'), WF('color', 'Cover colour (when there is no photo)', 'color', { def: '#134a30' }),
       FACT('form', 'Form', 'e.g. Novel, Short stories'), FACT('translator', 'Translated by'), FACT('read', 'When I read it', 'e.g. Summer 2025'), NOTE] },
+    director: { form: 'movies', label: 'Director', list: '.film-library', children: '.films', fields: [
+      WF('title', 'Name', 'text', { required: true }),
+      WF('image', 'Portrait (optional)', 'image'), FACT('lived', 'Lived', 'e.g. 1899–1980'), FACT('origin', 'From', 'e.g. London'),
+      WF('note', 'About the director (shown on their page)', 'note', { rows: 6 })] },
+    film: { form: 'movies', label: 'Film', parent: 'director', inner: '.films', fields: [
+      WF('parent', 'Director (optional)', 'parent'), WF('by', 'Director’s name (only if not filed under a director)'), WF('title', 'Title', 'text', { required: true }),
+      WF('year', 'Year', 'text', { ph: 'e.g. 1942' }), WF('era', 'Era or period (optional)', 'text', { ph: 'e.g. Hollywood years' }),
+      WF('image', 'Poster or still (optional)', 'image'), WF('color', 'Poster colour (when there is no picture)', 'color', { def: '#2a2a33' }),
+      FACT('starring', 'Starring'), FACT('runtime', 'Running time', 'e.g. 1h 42m'), FACT('country', 'Country'), FACT('language', 'Language'),
+      FACT('watched', 'When I watched it', 'e.g. Winter 2025'), NOTE] },
     poem: { form: 'poetry', label: 'Poem', list: '.poems', fields: [
       WF('title', 'Title', 'text', { required: true }), WF('by', 'Poet'), WF('year', 'Year'),
       WF('text', 'The poem (one line per line; a blank line starts a new stanza)', 'lines', { required: true, rows: 10 }),
@@ -2005,18 +2013,21 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
       WF('text', 'Quotation', 'note', { required: true, rows: 4 }), WF('by', 'Author'), WF('source', 'From (book, poem…)'), WF('year', 'Year'), NOTE] },
     genre: { form: 'music', label: 'Genre', list: '.music-library', children: '.artists', fields: [
       WF('title', 'Genre', 'text', { required: true }), WF('color', 'Tile colour', 'color', { def: '#3b2f5c' }),
-      WF('image', 'Tile picture (optional)', 'image'), WF('note', 'About this genre (shown on its page)', 'note', { rows: 5 })] },
+      WF('image', 'Tile picture (optional)', 'image'),
+      WF('banner', 'Banner picture (optional; the tile picture is used if empty)', 'image'),
+      WF('bannerpos', 'Banner framing', 'choice', { def: '50%', opts: [['0%', 'Top'], ['25%', 'Upper'], ['50%', 'Middle'], ['75%', 'Lower'], ['100%', 'Bottom']] }),
+      WF('note', 'About this genre (shown on its page)', 'note', { rows: 5 })] },
     artist: { form: 'music', label: 'Artist', parent: 'genre', inner: '.artists', children: '.albums', fields: [
-      WF('parent', 'Genre', 'parent', { required: true }), WF('title', 'Name', 'text', { required: true }),
+      WF('parent', 'Genre (optional)', 'parent'), WF('title', 'Name', 'text', { required: true }),
       WF('image', 'Photo (optional)', 'image'), FACT('active', 'Years active', 'e.g. 1955–1991'), FACT('origin', 'From', 'e.g. Stockholm'),
       WF('note', 'About the artist (shown on their page)', 'note', { rows: 6 })] },
     record: { form: 'music', label: 'Album', parent: 'artist', inner: '.albums', children: '.songs', fields: [
-      WF('parent', 'Artist', 'parent', { required: true }), WF('title', 'Album', 'text', { required: true }),
+      WF('parent', 'Artist (optional)', 'parent'), WF('by', 'Artist’s name (only if not filed under an artist)'), WF('title', 'Album', 'text', { required: true }),
       WF('year', 'Year', 'text', { ph: 'e.g. 1959' }), WF('era', 'Era or period (optional)', 'text', { ph: 'e.g. Early years, Electric period' }),
       WF('image', 'Cover art (optional)', 'image'), WF('color', 'Sleeve colour (when there is no cover art)', 'color', { def: '#1f3a5f' }),
       FACT('label', 'Label'), FACT('length', 'Length', 'e.g. 45:44'), NOTE] },
     song: { form: 'music', label: 'Song', parent: 'record', inner: '.songs', fields: [
-      WF('parent', 'Album', 'parent', { required: true }), WF('title', 'Song', 'text', { required: true }),
+      WF('parent', 'Album (optional)', 'parent'), WF('title', 'Song', 'text', { required: true }),
       FACT('length', 'Length', 'e.g. 3:42'), FACT('feat', 'Featuring'), FACT('writer', 'Written by'), NOTE] },
     sculpture: { form: 'sculpture', label: 'Sculpture', list: '.sculptures', fields: [
       WF('media', '3D model (.stl) or a photo', 'media', { required: true }), WF('title', 'Title', 'text', { required: true }),
@@ -2073,20 +2084,23 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
         const full = v.full && v.image === v.imageWas ? ` data-full="${esc(rel(v.full))}"` : '';
         return `<figure ${attr.replace('%c', 'plate')}><img src="${esc(rel(v.image))}"${full} alt="${alt}"${w ? ` width="${w}" height="${h}"` : ''} loading="lazy"><figcaption><b class="w-no">I.</b> ${caption(v)}</figcaption>${more}</figure>`;
       }
-      case 'bookgenre': {
+      case 'director': {
         const img = v.image ? `<img src="${esc(rel(v.image))}" alt="" loading="lazy">` : '';
-        return `<section ${attr.replace('%c', 'genre')} data-key="${esc(v.key)}"><div class="genre-face" style="--c: ${esc(v.color)}">${img}</div><h3 class="w-title">${esc(v.title)}</h3>${more}<div class="authors"></div></section>`;
+        return `<article ${attr.replace('%c', 'director')} data-key="${esc(v.key)}"><div class="director-face">${img}</div><h4 class="w-title">${esc(v.title)}</h4>${more}<div class="films"></div></article>`;
       }
-      case 'author': {
-        const img = v.image ? `<img src="${esc(rel(v.image))}" alt="" loading="lazy">` : '';
-        return `<article ${attr.replace('%c', 'author')} data-key="${esc(v.key)}"><div class="author-face">${img}</div><h4 class="w-title">${esc(v.title)}</h4>${more}<div class="books"></div></article>`;
-      }
-      case 'book': {
-        const author = v.parentEl?.querySelector(':scope > .w-title')?.textContent.trim() || '';
+      case 'film': {
+        const director = v.parentEl?.querySelector(':scope > .w-title')?.textContent.trim() || v.by || '';
         const face = v.image
           ? `<div class="cover has-img"><img src="${esc(rel(v.image))}" alt="" loading="lazy"></div>`
-          : `<div class="cover" style="--c: ${esc(v.color)}"><b>${esc(v.title)}</b><span>${esc(author)}</span></div>`;
-        const by = [v.year && `<span class="w-year">${esc(v.year)}</span>`, v.era && `<span class="w-era">${esc(v.era)}</span>`].filter(Boolean).join(' · ');
+          : `<div class="cover" style="--c: ${esc(v.color)}"><b>${esc(v.title)}</b><span>${esc(director)}</span></div>`;
+        const by = [!v.parentEl && v.by && `<span class="w-by">${esc(v.by)}</span>`, v.year && `<span class="w-year">${esc(v.year)}</span>`, v.era && `<span class="w-era">${esc(v.era)}</span>`].filter(Boolean).join(' · ');
+        return `<article ${attr.replace('%c', 'book film')}>${face}<h3 class="w-title">${esc(v.title)}</h3>${by ? `<div class="by">${by}</div>` : ''}${more}</article>`;
+      }
+      case 'book': {
+        const face = v.image
+          ? `<div class="cover has-img"><img src="${esc(rel(v.image))}" alt="" loading="lazy"></div>`
+          : `<div class="cover" style="--c: ${esc(v.color)}"><b>${esc(v.title)}</b><span>${esc(v.by)}</span></div>`;
+        const by = byline(v);
         return `<article ${attr.replace('%c', 'book')}>${face}<h3 class="w-title">${esc(v.title)}</h3>${by ? `<div class="by">${by}</div>` : ''}${more}</article>`;
       }
       case 'poem': {
@@ -2104,18 +2118,18 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
       }
       case 'genre': {
         const img = v.image ? `<img src="${esc(rel(v.image))}" alt="" loading="lazy">` : '';
-        return `<section ${attr.replace('%c', 'genre')} data-key="${esc(v.key)}"><div class="genre-face" style="--c: ${esc(v.color)}">${img}</div><h3 class="w-title">${esc(v.title)}</h3>${more}<div class="artists"></div></section>`;
+        return `<section ${attr.replace('%c', 'genre')} data-key="${esc(v.key)}"><div class="genre-face" style="--c: ${esc(v.color)}">${img}</div>${v.banner ? `<div class="genre-banner" data-pos="${esc(v.bannerpos || '50%')}"><img src="${esc(rel(v.banner))}" alt="" loading="lazy"></div>` : ''}<h3 class="w-title">${esc(v.title)}</h3>${more}<div class="artists"></div></section>`;
       }
       case 'artist': {
         const img = v.image ? `<img src="${esc(rel(v.image))}" alt="" loading="lazy">` : '';
         return `<article ${attr.replace('%c', 'artist')} data-key="${esc(v.key)}"><div class="artist-face">${img}</div><h4 class="w-title">${esc(v.title)}</h4>${more}<div class="albums"></div></article>`;
       }
       case 'record': {
-        const artist = v.parentEl?.querySelector(':scope > .w-title')?.textContent.trim() || '';
+        const artist = v.parentEl?.querySelector(':scope > .w-title')?.textContent.trim() || v.by || '';
         const face = v.image
           ? `<div class="sleeve has-img"><img src="${esc(rel(v.image))}" alt="" loading="lazy"></div>`
           : `<div class="sleeve" style="--c: ${esc(v.color)}"><b>${esc(v.title)}</b><span>${esc(artist)}</span></div>`;
-        const by = [v.year && `<span class="w-year">${esc(v.year)}</span>`, v.era && `<span class="w-era">${esc(v.era)}</span>`].filter(Boolean).join(' · ');
+        const by = [!v.parentEl && v.by && `<span class="w-by">${esc(v.by)}</span>`, v.year && `<span class="w-year">${esc(v.year)}</span>`, v.era && `<span class="w-era">${esc(v.era)}</span>`].filter(Boolean).join(' · ');
         return `<article ${attr.replace('%c', 'record')} data-key="${esc(v.key)}">${face}<h5 class="w-title">${esc(v.title)}</h5>${by ? `<div class="by">${by}</div>` : ''}${more}<ol class="songs"></ol></article>`;
       }
       case 'song':
@@ -2137,12 +2151,17 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
     const img = el.querySelector(':scope > .cover img, :scope > .sleeve img');
     v.key = el.dataset.key || '';
     if (K.parent) v.parent = el.parentElement?.closest(`[data-work="${K.parent}"]`)?.dataset.key || '';
-    if (['genre', 'artist', 'bookgenre', 'author'].includes(kind)) {
-      const f = el.querySelector(':scope > .genre-face, :scope > .artist-face, :scope > .author-face');
+    if (['genre', 'artist', 'director'].includes(kind)) {
+      const f = el.querySelector(':scope > .genre-face, :scope > .artist-face, :scope > .author-face, :scope > .director-face');
       v.image = sitePath(f?.querySelector('img')?.getAttribute('src'));
       v.color = (f?.style.getPropertyValue('--c') || '').trim() || K.fields.find(x => x.type === 'color')?.def;
     }
-    if (kind === 'record' || kind === 'book') v.era = partText(el, 'w-era');
+    if (kind === 'genre') {
+      const b = el.querySelector(':scope > .genre-banner');
+      v.banner = sitePath(b?.querySelector('img')?.getAttribute('src'));
+      v.bannerpos = b?.dataset.pos || '50%';
+    }
+    if (kind === 'record' || kind === 'film') v.era = partText(el, 'w-era');
     if (kind === 'painting') {
       const im = el.querySelector('img');
       v.image = v.imageWas = sitePath(im?.getAttribute('src'));
@@ -2252,10 +2271,6 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
       if (f.fact && !factsHead) { factsHead = true; const h = document.createElement('div'); h.className = 'wf-sub'; h.textContent = 'More details (optional, shown in the window)'; fields.append(h); }
       fields.append(fieldUI(f, values[f.key]));
     }
-    if (K.parent && !worksOf(K.parent).length) {
-      fields.innerHTML = `<p class="hint">Add ${/^[aeiou]/i.test(WORK_KINDS[K.parent].label) ? 'an' : 'a'} ${WORK_KINDS[K.parent].label.toLowerCase()} first; every ${K.label.toLowerCase()} belongs to one.</p>`;
-      box.querySelector('#wf-go').disabled = true;
-    }
     box.querySelector('#wf-go').onclick = submitWork;
     const cancel = box.querySelector('#wf-cancel');
     if (cancel) cancel.onclick = () => { worksEditing = null; renderWorks(); };
@@ -2270,11 +2285,11 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
         const ctx = contextOf(p);
         return `<option value="${esc(p.dataset.key)}">${esc(p.querySelector(':scope > .w-title')?.textContent.trim() || '')}${ctx ? ' · ' + esc(ctx) : ''}</option>`;
       }).join('');
-      wrap.innerHTML = `${esc(f.label)} <span class="req">*</span><select>${opts}</select>`;
+      wrap.innerHTML = `${esc(f.label)}<select><option value="">Not filed under one</option>${opts}</select>`;
       const s = wrap.querySelector('select');
       // start from: the entry being edited, else the one selected on the page, else the last used
       const fromSel = sel?.closest?.(`[data-work="${K.parent}"]`)?.dataset.key;
-      s.value = value || fromSel || lastParent[worksKind] || s.options[0]?.value || '';
+      s.value = worksEditing ? (value || '') : (value || fromSel || lastParent[worksKind] || '');
       return wrap;
     }
     const pickers = f.type === 'image' || f.type === 'media';
@@ -2285,6 +2300,7 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
     const star = f.required ? ' <span class="req">*</span>' : '';
     if (f.type === 'text') wrap.innerHTML = `${esc(f.label)}${star}<input type="text" placeholder="${esc(f.ph || '')}">`;
     if (f.type === 'note' || f.type === 'lines') wrap.innerHTML = `${esc(f.label)}${star}<textarea rows="${f.rows || 5}"></textarea>`;
+    if (f.type === 'choice') wrap.innerHTML = `${esc(f.label)}<select>${f.opts.map(([val, name]) => `<option value="${esc(val)}">${esc(name)}</option>`).join('')}</select>`;
     if (f.type === 'color') wrap.innerHTML = `${esc(f.label)}<span class="row"><input type="color"><input type="text" class="hex"></span>`;
     if (pickers) {
       wrap.innerHTML = `${esc(f.label)}${star}<span class="pickrow"><span class="pickprev"></span><select></select></span>
@@ -2312,6 +2328,7 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
       fill(value || '');
       return wrap;
     }
+    if (f.type === 'choice') { wrap.querySelector('select').value = value || f.def; return wrap; }
     const input = wrap.querySelector('input, textarea');
     if (f.type === 'color') {
       const [c, hex] = wrap.querySelectorAll('input');
@@ -2331,10 +2348,15 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
       if (f.required && !String(v[f.key]).trim()) { toast(f.label.replace(/\s*\(.*\)$/, '') + ' is needed.', true); ctl?.focus(); return; }
     }
     let list;
-    if (K.parent) {
+    if (K.parent && v.parent) {
       v.parentEl = byKey(K.parent, v.parent);
       list = v.parentEl?.querySelector(':scope > ' + K.inner);
       lastParent[worksKind] = v.parent;
+    } else if (K.parent) {
+      // not filed under anything: it sits at the top level of the form's library
+      let top = K; while (top.parent) top = WORK_KINDS[top.parent];
+      list = doc.querySelector(top.list);
+      lastParent[worksKind] = '';
     } else list = worksList(worksKind);
     if (!list) { toast(`This page has no place for ${K.label.toLowerCase()}s (${K.inner || K.list}).`, true); return; }
     if (K.children) v.key = worksEditing?.dataset.key || uniqueKey(worksKind, v.title);
@@ -2347,7 +2369,7 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
       if (old) el.querySelector(':scope > ' + K.children).replaceWith(old);
       // an artist's new name shows on the sleeves of their albums
       if (worksKind === 'artist') el.querySelectorAll('.albums > .record > .sleeve:not(.has-img) > span').forEach(sp => (sp.textContent = v.title));
-      if (worksKind === 'author') el.querySelectorAll('.books > .book > .cover:not(.has-img) > span').forEach(sp => (sp.textContent = v.title));
+      if (worksKind === 'director') el.querySelectorAll('.films > .film > .cover:not(.has-img) > span').forEach(sp => (sp.textContent = v.title));
       if (K.parent && worksEditing.parentElement !== list) { worksEditing.remove(); list.append(el); }
       else worksEditing.replaceWith(el);
       worksEditing = null; await commitWorks('Saved changes.', el); return;

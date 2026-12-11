@@ -37,7 +37,6 @@
   color: var(--ink-3); padding: 8px 10px 8px 0; border-bottom: var(--line) solid var(--rule);
 }
 .lab-register td, .lab-table td { padding: 10px 10px 10px 0; border-bottom: var(--line) solid var(--hair); vertical-align: top; }
-.lab-register td:first-child { font-family: var(--mono); font-size: 14px; color: var(--accent); white-space: nowrap; width: 4.5em; }
 .lab-register td.date { font-family: var(--mono); font-size: 13.5px; color: var(--ink-3); white-space: nowrap; }
 .lab-register td.kind { color: var(--ink-2); font-size: 15px; }
 .lab-register td a { border-bottom-color: transparent; }
@@ -48,10 +47,10 @@
 
 /* ---------- a lab report ---------- */
 .lab-report .masthead { padding-bottom: 22px; }
-.lab-no {
-  display: block; font-family: var(--mono); font-size: 13px; letter-spacing: .08em;
-  color: var(--accent); margin-bottom: 12px; text-transform: uppercase;
-}
+/* the entry's number stays in the page (it orders The Lab's list) but is not shown */
+.lab-no { display: none; }
+/* a report reads wider than the home page's text column */
+.column.lab-report { max-width: min(1040px, 100%); }
 .lab-back { font-size: 15px; color: var(--ink-3); border-bottom: 0; }
 .lab-back:hover { color: var(--accent); }
 

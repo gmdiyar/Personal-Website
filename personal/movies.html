@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Movies · Personal</title>
+  <link rel="stylesheet" href="../css/notebook.css?v=37">
+</head>
+<body data-side="personal" data-form="movies">
+
+<div class="rug" role="presentation"></div>
+
+<nav class="spine" aria-label="Sides of the notebook">
+  <span class="spine-end" aria-hidden="true"></span>
+  <div class="spine-tabs" role="tablist">
+    <a role="tab" href="../#general" aria-selected="false">Official</a>
+    <span class="sep" aria-hidden="true"></span>
+    <a role="tab" href="../#personal" aria-selected="true">Personal</a>
+  </div>
+  <span class="spine-end" aria-hidden="true"></span>
+</nav>
+
+<div class="side main" id="personal">
+
+  <!-- the art forms; this page's form is marked aria-current -->
+  <nav class="index" aria-label="Art forms">
+    <a class="index-item" href="literature.html">Literature</a>
+    <a class="index-item" href="poetry.html">Poetry</a>
+    <a class="index-item" href="art.html">Art</a>
+    <a class="index-item" href="music.html">Music</a>
+    <a class="index-item" href="movies.html" aria-current="page">Movies</a>
+    <a class="index-item" href="sculpture.html">Sculpture</a>
+  </nav>
+
+  <main class="content" id="p-top">
+    <div class="column">
+
+      <h1 class="vh">Movies</h1>
+
+      <section class="section" id="p-films">
+        <!-- The film library: genres hold directors, directors hold their films.
+             Add and edit them in the editor's Works tab. On the site it is shown as a browser
+             (genre, then director, then films), with a timeline by era. Each film opens its own window. -->
+        <div class="film-library" data-source=""><article class="book film work" data-work="film"><div class="cover has-img"><img src="../assets/uploads/cbyn.jpg" alt="" loading="lazy"></div><h3 class="w-title">Call Me by Your Name</h3><div class="by"><span class="w-by">Luca Guadagnino</span> · <span class="w-year">2017</span></div></article></div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<div class="rug" role="presentation"></div>
+<footer class="end"><a href="#" data-top="">RETURN TO TOP ↑</a></footer>
+
+<script src="../js/literature.js?v=9"></script>
+<script src="../js/notebook.js?v=18"></script>
+
+</body></html>
