@@ -123,6 +123,17 @@
           <button data-paste="last">Inside, last</button>
         </div>
 
+        <details id="frame-box" hidden open>
+          <summary>Framing</summary>
+          <p class="hint">Drag the picture to choose what shows. Arrow keys nudge it.</p>
+          <div class="framers">
+            <figure><div class="framer" id="framer-desk" tabindex="0" role="group" aria-label="Framing on a computer"><img alt="" draggable="false"></div><figcaption>Computer</figcaption></figure>
+            <figure><div class="framer" id="framer-phone" tabindex="0" role="group" aria-label="Framing on a phone"><img alt="" draggable="false"></div><figcaption>Phone</figcaption></figure>
+          </div>
+          <label class="field">Zoom <span id="frame-zoom-val" class="muted"></span><input type="range" id="frame-zoom" min="1" max="4" step="0.05"></label>
+          <button id="frame-reset">Centre and reset zoom</button>
+        </details>
+
         <details open>
           <summary>Text formatting</summary>
           <p class="hint">Works while editing text.</p>

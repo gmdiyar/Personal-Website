@@ -34,6 +34,7 @@
     body[data-admin-side="personal"] #personal { display: grid !important; }
     body[data-admin-side="general"] #personal { display: none !important; }
     .sub { display: grid !important; }
+    .w-link { display: none !important; }
     a, button { cursor: default; }
     .admin-hover { outline: 1px dashed #2563eb !important; outline-offset: -1px !important; }
     .admin-sel { outline: 2px solid #2563eb !important; outline-offset: -2px !important; }
@@ -153,6 +154,7 @@
     await loadTheme();
     past = [snapshot()]; future = [];
     frameSig = frameSignature();
+    knownPages = formOfPage() ? pagePaths(doc) : new Set();
     themeDirty = false; setDirty(false);
     $('#page-select').value = path;
     $('#view-live').href = '/' + path;
@@ -213,7 +215,9 @@
       }
       if (dirty) {
         labBeforeSave();
+        await ensureLinks();
         await writeFile(page, await keepNewestAssets(serialize()));
+        try { await syncEntryPages(); } catch (e) { setDirty(false); toast('Saved, but the entries’ own pages were not all updated: ' + e.message, true); return; }
         try { await syncRegister(); } catch (e) { toast('Saved, but The Lab list was not updated: ' + e.message, true); return setDirty(false); }
       }
       setDirty(false);
@@ -273,9 +277,12 @@
     [...doc.body.attributes].forEach(a => doc.body.removeAttribute(a.name));
     s.attrs.forEach(([n, v]) => doc.body.setAttribute(n, v));
     if (doc.getElementById('general')) applySide(viewSide);
+    const entry = isEntryPage(page) && doc.querySelector('.wp');
+    if (entry) paintPage(doc, designOf(entry).tone);
     sel = null; hoverEl = null;
     frameSig = frameSignature();
     markEmpty(); renderInspector(); fillPageTab(); placeHandle();
+    if (!$('#tab-works').hidden) renderWorks();
     setDirty(true);
   }
   function undo() { if (past.length > 1) { future.push(past.pop()); restore(past[past.length - 1]); } }
@@ -409,7 +416,7 @@
   // A frame container's own children are fixed; things move only inside a column.
   const FRAME_PARENT = (p) => !p || p === doc.documentElement || p === doc.body || p.matches('.main, .side, .spine, .spine-tabs');
   const FRAME_EL = (el) => !el || el.nodeType !== 1 || STRUCTURAL(el) || FRAME_PARENT(el.parentElement)
-    || el.matches('nav.index, aside.right, .divider, .rug, footer.end, .menu-btn, .index-close, .spine [role="tab"], .spine .sep, .spine-end');
+    || el.matches('nav.index, aside.right, .divider, .rug, footer.end, .menu-btn, .index-close, .spine [role="tab"], .spine .sep, .spine-end, .wp, .wp-head, .wp-body');
   const REGION = (el) => (el && el.closest ? el.closest('nav.index, main.content, aside.right') : null);
   const FRAME_MSG = 'That is part of the page frame (the columns, top bar and rugs), so it stays put. Change it in the Code tab if you really mean to.';
   const isInline = (el) => (doc.defaultView.getComputedStyle(el).display || '').startsWith('inline');
@@ -593,6 +600,7 @@
   const boxTarget = () => (sel && sel.tagName === 'IMG' && sel.parentElement && sel.parentElement.tagName === 'FIGURE' ? sel.parentElement : sel);
   function resizeTarget() {
     if (!sel || editing || STRUCTURAL(sel)) return null;
+    if (sel.closest('.pillar, .wp-media')) return null;   // a pillar's picture fills it; Framing decides what shows
     if (sel.tagName === 'IMG' && sel.parentElement && sel.parentElement.tagName === 'FIGURE') return sel.parentElement;
     if (/^(IMG|VIDEO|IFRAME|STL-VIEWER)$/.test(sel.tagName)) return sel;
     if (/^(FIGURE|DIV|ASIDE|BLOCKQUOTE|PRE|TABLE|ARTICLE|UL|OL|P|H1|H2|H3|H4)$/.test(sel.tagName) && !isInline(sel)) return sel;
@@ -696,7 +704,7 @@
   // ======================================================================
   function defaultContainer() {
     const root = doc.getElementById(viewSide) || doc.body;
-    return root.querySelector('.column') || root.querySelector('main') || root;
+    return root.querySelector('.wp-body') || root.querySelector('.column') || root.querySelector('main') || root;
   }
 
   function insertHTML(html, where, anchor, doRecord = true) {
@@ -831,6 +839,7 @@
   function imgTarget() {
     if (!sel) return null;
     if (sel.tagName === 'IMG') return sel;
+    if (sel.closest('.pillar')) return sel.closest('.pillar').querySelector('img');
     if (/^(FIGURE|PICTURE|A|DIV)$/.test(sel.tagName)) { const imgs = sel.querySelectorAll('img'); if (imgs.length === 1) return imgs[0]; }
     return null;
   }
@@ -874,6 +883,7 @@
     renderSevBox();
     $('#img-box').hidden = !img;
     if (img) $('#img-alt').value = img.getAttribute('alt') || '';
+    renderFramer();
 
     refreshProps(); refreshRawStyle();
 
@@ -950,6 +960,87 @@
 
   $('#img-alt').onchange = e => { const i = imgTarget(); if (i) { i.setAttribute('alt', e.target.value); record(); } };
   $('#img-replace').onclick = replaceImage;
+
+  // ---- framing: which part of a pillar's picture shows, and how close ----
+  // Kept on the picture itself as object-position + scale. Both use the same
+  // percentages, so the picture always covers its pillar, whatever its shape.
+  const frameTarget = () => { const i = imgTarget(); return i && (i.closest('.pillar') || i.matches('.wp[data-template="banner"] .wp-pic')) ? i : null; };
+  const FRAMERS = [$('#framer-desk'), $('#framer-phone')];
+  function readFraming(img) {
+    const p = (img.style.objectPosition || '').split(/\s+/).map(parseFloat);
+    return { x: Number.isFinite(p[0]) ? p[0] : 50, y: Number.isFinite(p[1]) ? p[1] : 50, z: Math.max(1, parseFloat(img.style.scale) || 1) };
+  }
+  function paintFraming(img, f) {
+    const at = `${+f.x.toFixed(1)}% ${+f.y.toFixed(1)}%`;
+    img.style.objectPosition = at;
+    if (f.z > 1) { img.style.scale = String(+f.z.toFixed(2)); img.style.transformOrigin = at; }
+    else { img.style.removeProperty('scale'); img.style.removeProperty('transform-origin'); }
+  }
+  function showFraming(f) {
+    FRAMERS.forEach(b => paintFraming(b.firstElementChild, f));
+    $('#frame-zoom').value = f.z;
+    $('#frame-zoom-val').textContent = Math.round(f.z * 100) + '%';
+  }
+  function setFraming(f) {
+    const img = frameTarget(); if (!img) return;
+    const c = v => Math.min(100, Math.max(0, v));
+    const g = { x: c(f.x), y: c(f.y), z: Math.min(4, Math.max(1, f.z)) };
+    paintFraming(img, g); showFraming(g); refreshRawStyle(); setDirty(true);
+  }
+  function renderFramer() {
+    const img = frameTarget();
+    $('#frame-box').hidden = !img;
+    if (!img) return;
+    // the shapes a pillar takes: a tall column on a computer, a wide band on a phone
+    const wp = img.closest('.wp');
+    if (wp) {   // a page's banner: wide on a computer, nearly square on a phone
+      const i = { s: 0, l: 2 }[wp.dataset.size] ?? 1;
+      FRAMERS[0].style.aspectRatio = `1200 / ${[280, 400, 560][i]}`;
+      FRAMERS[1].style.aspectRatio = `335 / ${[220, 320, 440][i]}`;
+    } else {
+      const n = img.closest('.pillars')?.querySelectorAll('.pillar').length || 6;
+      FRAMERS[0].style.aspectRatio = `${(1920 - 10 * (n + 1)) / n} / 840`;
+      FRAMERS[1].style.aspectRatio = `378 / ${(730 - 6 * (n + 1)) / n}`;
+    }
+    FRAMERS[0].style.width = wp ? '190px' : '100px';
+    FRAMERS[1].style.width = wp ? '90px' : '180px';
+    FRAMERS.forEach(b => { if (b.firstElementChild.src !== img.src) b.firstElementChild.src = img.src; });
+    showFraming(readFraming(img));
+  }
+  // moves the picture by dx, dy pixels inside one of the two previews
+  function panFraming(box, from, dx, dy) {
+    const pic = box.firstElementChild; if (!pic.naturalWidth) return;
+    const w = box.clientWidth, h = box.clientHeight;
+    const k = Math.max(w / pic.naturalWidth, h / pic.naturalHeight) * from.z;
+    const spareX = pic.naturalWidth * k - w, spareY = pic.naturalHeight * k - h;
+    setFraming({ z: from.z, x: spareX > 1 ? from.x - dx / spareX * 100 : from.x, y: spareY > 1 ? from.y - dy / spareY * 100 : from.y });
+  }
+  FRAMERS.forEach(box => {
+    let start = null;
+    box.addEventListener('pointerdown', e => {
+      const img = frameTarget(); if (!img || e.button) return;
+      box.setPointerCapture(e.pointerId);
+      start = { x: e.clientX, y: e.clientY, f: readFraming(img), moved: false };
+    });
+    box.addEventListener('pointermove', e => {
+      if (!start) return;
+      start.moved = true;
+      panFraming(box, start.f, e.clientX - start.x, e.clientY - start.y);
+    });
+    const end = () => { if (start?.moved) record(); start = null; };
+    box.addEventListener('pointerup', end);
+    box.addEventListener('pointercancel', end);
+    box.addEventListener('keydown', e => {
+      const d = { ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2] }[e.key], img = frameTarget();
+      if (!d || !img) return;
+      e.preventDefault(); e.stopPropagation();
+      panFraming(box, readFraming(img), ...d); record();
+    });
+  });
+  $('#frame-zoom').oninput = e => { const i = frameTarget(); if (i) setFraming({ ...readFraming(i), z: +e.target.value }); };
+  $('#frame-zoom').onchange = () => record();
+  $('#frame-reset').onclick = () => { if (frameTarget()) { setFraming({ x: 50, y: 50, z: 1 }); record(); } };
+
   function replaceImage() { replacing = true; openTab('images'); toast('Pick or upload an image to swap it in.'); }
 
   const curItem = () => (sel ? listItemOf(sel) : null);
@@ -1667,7 +1758,11 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
     if (replacing && target) {
       target.setAttribute('src', rel(path));
       target.removeAttribute('width'); target.removeAttribute('height'); target.removeAttribute('srcset');
-      replacing = false; record(); select(target); toast('Image replaced.');
+      const framed = target.closest('.pillar');
+      if (framed) paintFraming(target, { x: 50, y: 50, z: 1 });   // the old framing was for the old picture
+      replacing = false; record(); select(target);
+      if (framed) openTab('element');
+      toast(framed ? 'Image replaced. Frame it under Framing.' : 'Image replaced.');
       return;
     }
     replacing = false;
@@ -1935,7 +2030,11 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
 
   async function refreshPages() {
     const pages = await api('GET', '/__api/pages');
-    $('#page-select').innerHTML = pages.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+    const opt = p => `<option value="${esc(p)}">${esc(isEntryPage(p) ? p.split('/').pop().replace('.html', '') : p)}</option>`;
+    $('#page-select').innerHTML = pages.filter(p => !isEntryPage(p)).map(opt).join('') + FORMS.map(([k, n]) => {
+      const own = pages.filter(p => isEntryPage(p) && p.startsWith(`personal/${k}/`));
+      return own.length ? `<optgroup label="${esc(n)}">${own.map(opt).join('')}</optgroup>` : '';
+    }).join('');
     $('#page-select').value = page;
   }
   $('#page-select').onchange = e => loadPage(e.target.value);
@@ -1979,12 +2078,12 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
   // Each kind has fixed fields; an entry is written with class "work",
   // data-work="<kind>" and w-<field> parts, so it can be read back into the
   // form for editing. Commentary (w-note) and extra facts (w-extra) are kept
-  // hidden on the page and shown in the entry's detail window.
+  // hidden on the form's page and shown on the entry's own page.
   // ======================================================================
   const FORMS = [['literature', 'Literature'], ['poetry', 'Poetry'], ['art', 'Art'], ['music', 'Music'], ['movies', 'Movies'], ['sculpture', 'Sculpture']];
   const WF = (key, label, type = 'text', extra = {}) => ({ key, label, type, ...extra });
   const FACT = (key, label, ph) => WF(key, label, 'text', { fact: true, ph });
-  const NOTE = WF('note', 'Commentary (shown in the entry’s window)', 'note', { rows: 7 });
+  const NOTE = WF('note', 'Commentary (shown on its page)', 'note', { rows: 7 });
   const WORK_KINDS = {
     painting: { form: 'art', label: 'Painting', list: '.gallery', fields: [
       WF('image', 'Picture of the painting', 'image', { required: true }), WF('title', 'Title', 'text', { required: true }),
@@ -1995,13 +2094,8 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
       WF('title', 'Title', 'text', { required: true }), WF('by', 'Author'), WF('year', 'Year', 'text', { ph: 'e.g. 1880' }),
       WF('image', 'Cover photo (optional)', 'image'), WF('color', 'Cover colour (when there is no photo)', 'color', { def: '#134a30' }),
       FACT('form', 'Form', 'e.g. Novel, Short stories'), FACT('translator', 'Translated by'), FACT('read', 'When I read it', 'e.g. Summer 2025'), NOTE] },
-    director: { form: 'movies', label: 'Director', list: '.film-library', children: '.films', fields: [
-      WF('title', 'Name', 'text', { required: true }),
-      WF('image', 'Portrait (optional)', 'image'), FACT('lived', 'Lived', 'e.g. 1899–1980'), FACT('origin', 'From', 'e.g. London'),
-      WF('note', 'About the director (shown on their page)', 'note', { rows: 6 })] },
-    film: { form: 'movies', label: 'Film', parent: 'director', inner: '.films', fields: [
-      WF('parent', 'Director (optional)', 'parent'), WF('by', 'Director’s name (only if not filed under a director)'), WF('title', 'Title', 'text', { required: true }),
-      WF('year', 'Year', 'text', { ph: 'e.g. 1942' }), WF('era', 'Era or period (optional)', 'text', { ph: 'e.g. Hollywood years' }),
+    film: { form: 'movies', label: 'Film', list: '.shelf', fields: [
+      WF('title', 'Title', 'text', { required: true }), WF('by', 'Director'), WF('year', 'Year', 'text', { ph: 'e.g. 1942' }),
       WF('image', 'Poster or still (optional)', 'image'), WF('color', 'Poster colour (when there is no picture)', 'color', { def: '#2a2a33' }),
       FACT('starring', 'Starring'), FACT('runtime', 'Running time', 'e.g. 1h 42m'), FACT('country', 'Country'), FACT('language', 'Language'),
       FACT('watched', 'When I watched it', 'e.g. Winter 2025'), NOTE] },
@@ -2084,24 +2178,13 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
         const full = v.full && v.image === v.imageWas ? ` data-full="${esc(rel(v.full))}"` : '';
         return `<figure ${attr.replace('%c', 'plate')}><img src="${esc(rel(v.image))}"${full} alt="${alt}"${w ? ` width="${w}" height="${h}"` : ''} loading="lazy"><figcaption><b class="w-no">I.</b> ${caption(v)}</figcaption>${more}</figure>`;
       }
-      case 'director': {
-        const img = v.image ? `<img src="${esc(rel(v.image))}" alt="" loading="lazy">` : '';
-        return `<article ${attr.replace('%c', 'director')} data-key="${esc(v.key)}"><div class="director-face">${img}</div><h4 class="w-title">${esc(v.title)}</h4>${more}<div class="films"></div></article>`;
-      }
-      case 'film': {
-        const director = v.parentEl?.querySelector(':scope > .w-title')?.textContent.trim() || v.by || '';
-        const face = v.image
-          ? `<div class="cover has-img"><img src="${esc(rel(v.image))}" alt="" loading="lazy"></div>`
-          : `<div class="cover" style="--c: ${esc(v.color)}"><b>${esc(v.title)}</b><span>${esc(director)}</span></div>`;
-        const by = [!v.parentEl && v.by && `<span class="w-by">${esc(v.by)}</span>`, v.year && `<span class="w-year">${esc(v.year)}</span>`, v.era && `<span class="w-era">${esc(v.era)}</span>`].filter(Boolean).join(' · ');
-        return `<article ${attr.replace('%c', 'book film')}>${face}<h3 class="w-title">${esc(v.title)}</h3>${by ? `<div class="by">${by}</div>` : ''}${more}</article>`;
-      }
+      case 'film':
       case 'book': {
         const face = v.image
           ? `<div class="cover has-img"><img src="${esc(rel(v.image))}" alt="" loading="lazy"></div>`
           : `<div class="cover" style="--c: ${esc(v.color)}"><b>${esc(v.title)}</b><span>${esc(v.by)}</span></div>`;
         const by = byline(v);
-        return `<article ${attr.replace('%c', 'book')}>${face}<h3 class="w-title">${esc(v.title)}</h3>${by ? `<div class="by">${by}</div>` : ''}${more}</article>`;
+        return `<article ${attr.replace('%c', kind === 'film' ? 'book film' : 'book')}>${face}<h3 class="w-title">${esc(v.title)}</h3>${by ? `<div class="by">${by}</div>` : ''}${more}</article>`;
       }
       case 'poem': {
         let stanza = false;
@@ -2151,8 +2234,8 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
     const img = el.querySelector(':scope > .cover img, :scope > .sleeve img');
     v.key = el.dataset.key || '';
     if (K.parent) v.parent = el.parentElement?.closest(`[data-work="${K.parent}"]`)?.dataset.key || '';
-    if (['genre', 'artist', 'director'].includes(kind)) {
-      const f = el.querySelector(':scope > .genre-face, :scope > .artist-face, :scope > .author-face, :scope > .director-face');
+    if (['genre', 'artist'].includes(kind)) {
+      const f = el.querySelector(':scope > .genre-face, :scope > .artist-face');
       v.image = sitePath(f?.querySelector('img')?.getAttribute('src'));
       v.color = (f?.style.getPropertyValue('--c') || '').trim() || K.fields.find(x => x.type === 'color')?.def;
     }
@@ -2161,13 +2244,13 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
       v.banner = sitePath(b?.querySelector('img')?.getAttribute('src'));
       v.bannerpos = b?.dataset.pos || '50%';
     }
-    if (kind === 'record' || kind === 'film') v.era = partText(el, 'w-era');
+    if (kind === 'record') v.era = partText(el, 'w-era');
     if (kind === 'painting') {
       const im = el.querySelector('img');
       v.image = v.imageWas = sitePath(im?.getAttribute('src'));
       v.full = sitePath(im?.getAttribute('data-full'));
     }
-    if (kind === 'book' || kind === 'record') {
+    if (['book', 'film', 'record'].includes(kind)) {
       v.image = img ? sitePath(img.getAttribute('src')) : '';
       const face = el.querySelector(':scope > .cover, :scope > .sleeve');
       v.color = (face?.style.getPropertyValue('--c') || '').trim() || K.fields.find(f => f.type === 'color').def;
@@ -2204,16 +2287,328 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
   }
 
   async function commitWorks(msg, focus) {
-    renumber(); markEmpty(); record();
+    renumber(); await ensureLinks(); markEmpty(); record();
     if (focus?.isConnected) { select(focus); focus.scrollIntoView({ block: 'center' }); }
     renderWorks();
     await save();
     toast(msg);
   }
 
+  // ======================================================================
+  // entry pages: every painting, book, film, poem, quotation, album, song and
+  // sculpture has its own page, personal/<form>/<entry>.html. The entry on the
+  // form's page holds the facts; its page is made from them. Each generated
+  // part carries data-from, a fingerprint of what it was made from, and is only
+  // remade when that changes, so anything edited or added by hand on the page
+  // stays. The look is a template plus a few options, kept on the <article>.
+  // ======================================================================
+  const PAGE_KINDS = ['painting', 'book', 'film', 'poem', 'quote', 'record', 'song', 'sculpture'];
+  const TEMPLATES = [
+    ['side', 'Side by side', '<rect x="3" y="4" width="15" height="24"/><path d="M22 7h15M22 12h11M22 17h15M22 21h15M22 25h9"/>'],
+    ['banner', 'Banner', '<rect x="3" y="4" width="34" height="12"/><path d="M10 20h20M10 24h20M10 28h12"/>'],
+    ['picture', 'Picture first', '<rect x="8" y="4" width="24" height="17"/><path d="M14 25h12M11 29h18"/>'],
+    ['essay', 'Essay', '<rect x="16" y="3" width="8" height="8"/><path d="M13 14h14M11 18h18M11 22h18M11 26h18M11 30h12"/>'],
+    ['margin', 'Margin', '<path d="M3 5h34" stroke-width="2"/><rect x="3" y="9" width="9" height="11"/><path d="M3 24h8M3 28h6M16 11h21M16 15h21M16 19h21M16 23h21M16 27h12"/>'],
+  ];
+  const DESIGN_DEF = { picture: 'left', size: 'm', tone: '#ffffff', hide: '' };
+  const KIND_TEMPLATE = { painting: 'picture', sculpture: 'picture', poem: 'essay', quote: 'essay' };
+  const DESIGN_KEYS = ['template', 'picture', 'size', 'tone', 'hide'];
+
+  const isEntryPage = p => /^personal\/[\w-]+\/[\w-]+\.html$/.test(p);
+  const pagePathOf = el => {
+    const h = el.querySelector(':scope > .w-link')?.getAttribute('href') || '';
+    return /^[\w-]+\/[\w-]+\.html$/.test(h) ? 'personal/' + h : '';
+  };
+  const entriesIn = root => [...root.querySelectorAll('[data-work]')].filter(el => PAGE_KINDS.includes(el.dataset.work));
+  const pagePaths = root => new Set(entriesIn(root).map(pagePathOf).filter(Boolean));
+  const removedPages = new Map();   // pages deleted in this session, to bring back if that is undone
+  let knownPages = new Set();   // the pages this form's entries had when last loaded or saved
+
+  const slugOf = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60).replace(/-$/, '');
+  const entryName = v => v.title || v.source || (v.text ? v.text.split(/\s+/).slice(0, 8).join(' ') : '') || v.by || 'Untitled';
+
+  // every entry gets a link to its page; a copied entry gets a page of its own
+  async function ensureLinks() {
+    const form = formOfPage(); if (!form) return;
+    const seen = new Set(), need = [];
+    for (const el of entriesIn(doc)) {
+      const p = pagePathOf(el);
+      if (p && !seen.has(p)) { seen.add(p); continue; }
+      el.querySelectorAll(':scope > .w-link').forEach(a => a.remove());
+      need.push(el);
+    }
+    if (!need.length) return;
+    // an entry page nobody links to any more is picked up again by the entry of that name
+    const taken = new Set(seen);
+    const usable = async p => !taken.has(p) && (({ exists, text }) => !exists || text.includes(`data-form="${form}"`) && text.includes('class="wp"'))(await readPage(p));
+    for (const el of need) {
+      const name = entryName(readWork(el)), base = `personal/${form}/${slugOf(name) || el.dataset.work}`;
+      let p = base + '.html', n = 2;
+      while (!(await usable(p))) p = `${base}-${n++}.html`;
+      taken.add(p);
+      const a = doc.createElement('a');
+      a.className = 'w-link'; a.setAttribute('href', p.slice('personal/'.length)); a.setAttribute('aria-label', name);
+      el.prepend(a);
+    }
+  }
+
+  const OLD_TONES = { white: '#ffffff', tint: '#f2f7f4', dark: '#0f1712' };   // the names used before any colour could be picked
+  const withColour = d => ({ ...d, tone: OLD_TONES[d.tone] || (/^#[0-9a-f]{6}$/i.test(d.tone) ? d.tone.toLowerCase() : '#ffffff') });
+  const designOf = art => withColour(Object.fromEntries(DESIGN_KEYS.map(k => [k, art.getAttribute('data-' + k) || DESIGN_DEF[k] || ''])));
+  function setDesign(art, d) {
+    d = withColour(d);
+    DESIGN_KEYS.forEach(k => (d[k] ? art.setAttribute('data-' + k, d[k]) : art.removeAttribute('data-' + k)));
+    paintPage(art.ownerDocument, d.tone);
+  }
+  // the page's background, with its text, lines and menu in shades that stay readable on it
+  function paintPage(d, bg) {
+    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const lum = h => { const [r, g, b] = rgb(h).map(v => ((v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
+    const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+    const mix = (a, b, t) => '#' + rgb(a).map((v, i) => Math.round(v * t + rgb(b)[i] * (1 - t)).toString(16).padStart(2, '0')).join('');
+    const body = d.body, root = d.documentElement, names = ['paper', 'sheet', 'ink', 'ink-2', 'ink-3', 'hair', 'rule', 'wash', 'accent'];
+    if (bg === '#ffffff') {
+      names.forEach(n => body.style.removeProperty('--' + n)); root.style.removeProperty('background');
+    } else {
+      const ink = contrast('#10241a', bg) >= contrast('#ffffff', bg) ? '#10241a' : '#ffffff';
+      const shade = t => { while (t < 1 && contrast(mix(ink, bg, t), bg) < 4.5) t += .04; return mix(ink, bg, Math.min(1, t)); };
+      const v = { paper: bg, sheet: bg, ink, 'ink-2': shade(.82), 'ink-3': shade(.58), hair: mix(ink, bg, .18), rule: mix(ink, bg, .5), wash: mix(ink, bg, .07),
+        accent: contrast('#134a30', bg) >= 4.5 ? '#134a30' : ink };
+      names.forEach(n => body.style.setProperty('--' + n, v[n]));
+      root.style.setProperty('background', bg);
+    }
+    for (const e of [body, root]) if (!e.getAttribute('style')) e.removeAttribute('style');
+  }
+  // the design new pages of a kind start with, kept on the form's page
+  const defaultsIn = root => { try { return JSON.parse(root.querySelector('main')?.getAttribute('data-designs') || '{}'); } catch { return {}; } };
+  const defaultDesign = kind => withColour({ ...DESIGN_DEF, template: KIND_TEMPLATE[kind] || 'side', ...(defaultsIn(doc)[kind] || {}) });
+
+  // ---- the parts of an entry's page, as HTML (paths are from personal/<form>/) ----
+  function pageParts(el) {
+    const kind = el.dataset.work, v = readWork(el), form = WORK_KINDS[kind].form;
+    const up = p => '../../' + sitePath(p);
+    const titleOf = e => partText(e, 'w-title');
+    const hrefOf = e => pagePathOf(e).split('/').pop();
+    const above = k => el.parentElement?.closest(`[data-work="${k}"]`);
+    const artist = ['record', 'song'].includes(kind) ? above('artist') : null;
+    const album = kind === 'song' ? above('record') : null;
+    const genre = artist && above('genre');
+    const view = o => `../${form}.html#${new URLSearchParams(Object.entries(o).filter(([, x]) => x))}`;
+    const P = {};
+
+    P.crumbs = '';
+    if (form === 'music') {
+      const c = ['<a href="../music.html">Genres</a>'];
+      if (genre) c.push(`<a href="${esc(view({ g: genre.dataset.key }))}">${esc(titleOf(genre))}</a>`);
+      if (artist) c.push(`<a href="${esc(view({ g: genre?.dataset.key, a: artist.dataset.key }))}">${esc(titleOf(artist))}</a>`);
+      if (album) c.push(`<a href="${esc(hrefOf(album))}">${esc(titleOf(album))}</a>`);
+      P.crumbs = c.join('<i>›</i>');
+    }
+
+    // the picture, cover, sleeve or model; a song shows its album's sleeve
+    const from = album || el;
+    const pic = from.querySelector(':scope > img, :scope > .cover img, :scope > .sleeve img');
+    const face = from.querySelector(':scope > .cover, :scope > .sleeve');
+    const stl = kind === 'sculpture' && el.querySelector('stl-viewer');
+    P.media = '';
+    if (stl) {
+      const m = cleanTree(stl.cloneNode(false));
+      m.setAttribute('src', up(stl.getAttribute('src'))); P.media = m.outerHTML;
+    } else if (pic) {
+      const full = pic.getAttribute('data-full');
+      P.media = `<img class="wp-pic" src="${esc(up(pic.getAttribute('src')))}"${full ? ` data-full="${esc(up(full))}"` : ''} alt="${esc(pic.getAttribute('alt') || titleOf(from) || v.title)}">`;
+    } else if (face) P.media = `<div class="${face.matches('.sleeve') ? 'record' : 'book'}">${cleanTree(face.cloneNode(true)).outerHTML}</div>`;
+
+    P.title = esc(v.title || (kind === 'quote' ? v.source || v.by : ''));
+    const by = artist ? `<a href="${esc(view({ g: genre?.dataset.key, a: artist.dataset.key }))}">${esc(titleOf(artist))}</a>` : esc(v.by || (album && partText(album, 'w-by')) || '');
+    P.by = [P.title === by ? '' : by, album && `<a href="${esc(hrefOf(album))}">${esc(titleOf(album))}</a>`, esc(v.year || (album && partText(album, 'w-year')) || '')].filter(Boolean).join(' · ');
+
+    const facts = [...el.querySelectorAll(':scope > .w-extra > div')].map(d => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent.trim()]);
+    if (v.era) facts.unshift(['Era', v.era]);
+    P.facts = facts.filter(([, x]) => x).map(([k, x]) => `<div><dt class="vh">${esc(k)}</dt><dd>${esc(x)}</dd></div>`).join('');
+
+    P.text = '';
+    if (kind === 'poem') P.text = `<div class="verse">${el.querySelector('.verse ol')?.outerHTML || ''}</div>`;
+    if (kind === 'quote') P.text = `<blockquote>${el.querySelector('.w-text')?.innerHTML || ''}</blockquote>`;
+    P.note = el.querySelector(':scope > .w-note')?.innerHTML.trim() || '';
+    P.songs = kind !== 'record' ? '' : [...el.querySelectorAll(':scope > .songs > .song')].map(s =>
+      `<li><a href="${esc(hrefOf(s))}"><span>${esc(titleOf(s))}</span><span class="m-len">${esc(s.querySelector('.w-length')?.textContent.trim() || '')}</span></a></li>`).join('');
+
+    // the entries before and after it, of the same kind in the same place
+    const row = [...el.parentElement.children].filter(x => x.dataset?.work === kind), i = row.indexOf(el);
+    const step = (e, r) => (e ? `<a rel="${r}" href="${esc(hrefOf(e))}">${r === 'prev' ? '‹ ' : ''}${esc(entryName(readWork(e)))}${r === 'next' ? ' ›' : ''}</a>` : '');
+    P.nav = step(row[i - 1], 'prev') + step(row[i + 1], 'next');
+    return P;
+  }
+
+  const mark = s => { let h = 5381; for (const c of s) h = ((h * 33) ^ c.codePointAt(0)) >>> 0; return h.toString(36); };
+  const PART_TAGS = {
+    crumbs: 'nav class="wp-crumbs m-crumbs" aria-label="You are here"', media: 'div class="wp-media"', title: 'h1 class="wp-title"',
+    by: 'p class="wp-by"', facts: 'dl class="wp-facts"', text: 'div class="wp-text"', note: 'div class="wp-note"',
+    songs: 'ol class="wp-songs m-songs"', nav: 'nav class="wp-nav" aria-label="Previous and next"',
+  };
+  const partHTML = (P, k) => `<${PART_TAGS[k]} data-part="${k}" data-from="${mark(P[k])}">${P[k]}</${PART_TAGS[k].split(' ')[0]}>`;
+
+  const wholePage = d => '<!DOCTYPE html>\n' + d.documentElement.outerHTML.replace(/\s*<\/body>\s*<\/html>\s*$/, '\n\n</body></html>') + '\n';
+  const pageTitle = el => `${entryName(readWork(el))} · ${FORMS.find(f => f[0] === WORK_KINDS[el.dataset.work].form)[1]}`;
+
+  // a new page: the form page's own frame (bars, menu, styles), with the entry inside
+  function newEntryPage(formText, el, design) {
+    const d = new DOMParser().parseFromString(formText, 'text/html'), P = pageParts(el);
+    const main = d.querySelector('main'), col = d.querySelector('main .column');
+    main.removeAttribute('data-designs');
+    d.querySelectorAll('script[src*="music.js"]').forEach(s => s.remove());
+    d.querySelector('meta[name="description"]')?.remove();
+    // the page sits one folder deeper than the form's page
+    col.innerHTML = '';
+    d.querySelectorAll('[href], [src]').forEach(n => {
+      for (const a of ['href', 'src']) { const x = n.getAttribute(a); if (x && !/^(https?:|\/|#|mailto:|data:)/.test(x)) n.setAttribute(a, '../' + x); }
+    });
+    col.innerHTML = `
+      <article class="wp" data-entry="${el.dataset.work}">
+        ${partHTML(P, 'crumbs')}
+        ${partHTML(P, 'media')}
+        <header class="wp-head">
+          ${partHTML(P, 'title')}
+          ${partHTML(P, 'by')}
+          ${partHTML(P, 'facts')}
+        </header>
+        <div class="wp-body">
+          ${partHTML(P, 'text')}
+          ${partHTML(P, 'note')}
+          ${partHTML(P, 'songs')}
+        </div>
+        ${partHTML(P, 'nav')}
+      </article>
+    `;
+    d.title = pageTitle(el); d.querySelector('title').setAttribute('data-from', mark(d.title));
+    setDesign(col.querySelector('.wp'), design);
+    return wholePage(d);
+  }
+
+  // brings an existing page up to date; null when nothing changed
+  function refreshEntryPage(text, el) {
+    const d = new DOMParser().parseFromString(text, 'text/html'), P = pageParts(el);
+    let changed = false;
+    for (const k of Object.keys(PART_TAGS)) {
+      const n = d.querySelector(`.wp [data-part="${k}"]`), m = mark(P[k]);
+      if (!n || n.getAttribute('data-from') === m) continue;
+      n.innerHTML = P[k]; n.setAttribute('data-from', m); changed = true;
+    }
+    const t = d.querySelector('title'), want = pageTitle(el);
+    if (t && t.getAttribute('data-from') !== mark(want)) { t.textContent = want; t.setAttribute('data-from', mark(want)); changed = true; }
+    return changed ? wholePage(d) : null;
+  }
+
+  const readPage = p => api('GET', '/__api/file?path=' + encodeURIComponent(p));
+
+  // after a form's page is saved: make, update and remove entry pages to match it
+  let nextDesign = null;   // { el, design } chosen in the form for an entry being added
+  async function syncEntryPages() {
+    if (!formOfPage()) return;
+    let formText = null, made = 0;
+    for (const el of entriesIn(doc)) {
+      const p = pagePathOf(el); if (!p) continue;
+      let { exists, text } = await readPage(p);
+      if (!exists && removedPages.has(p)) { text = removedPages.get(p); exists = true; await writeFile(p, text); made++; }   // a deletion was undone
+      if (exists) { const t = refreshEntryPage(text, el); if (t) await writeFile(p, await keepNewestAssets(t, p)); continue; }
+      formText ??= (await readPage(page)).text;
+      const design = nextDesign?.el === el ? nextDesign.design : defaultDesign(el.dataset.work);
+      await writeFile(p, newEntryPage(formText, el, design)); made++;
+    }
+    nextDesign = null;
+    const now = pagePaths(doc), gone = [...knownPages].filter(p => !now.has(p)), left = [];
+    knownPages = now;
+    for (const p of gone) {
+      const old = await readPage(p); if (!old.exists) continue;
+      removedPages.set(p, old.text);
+      try { await api('POST', '/__api/delete-page?path=' + encodeURIComponent(p)); } catch { left.push(p); }
+    }
+    if (made || gone.length) await refreshPages();
+    if (left.length) throw new Error(`could not remove ${left.join(', ')}. Close and restart start-admin.bat, so the editor can delete pages.`);
+  }
+
+  // ---- the panel shown in Works while an entry's page is open ----
+  function renderDesignPanel(box) {
+    const art = doc.querySelector('.wp');
+    const form = page.split('/')[1], kind = art?.dataset.entry, K = WORK_KINDS[kind], formName = FORMS.find(f => f[0] === form)?.[1] || form;
+    $('#works-form').value = '';
+    if (!art || !K) { box.innerHTML = '<p class="hint">This page has no entry on it.</p>'; return; }
+    const d = designOf(art), hid = d.hide.split(' ').filter(Boolean), noun = K.label.toLowerCase();
+    const seg = (key, label, opts) => `<div class="field">${label}</div><div class="chips">${opts.map(([v, n]) => `<button data-design="${key}" data-value="${v}" class="${d[key] === v ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    box.innerHTML = `
+      <div class="row wrap"><button id="wp-back">← ${esc(formName)}</button><button id="wp-edit">Edit ${esc(noun)} details</button></div>
+      <h4>Template</h4>
+      <div class="templates">${TEMPLATES.map(([v, n, svg]) => `<button data-design="template" data-value="${v}" class="${d.template === v ? 'on' : ''}"><svg viewBox="0 0 40 32" aria-hidden="true">${svg}</svg>${n}</button>`).join('')}</div>
+      ${['side', 'margin'].includes(d.template) ? seg('picture', 'Picture on the', [['left', 'Left'], ['right', 'Right']]) : ''}
+      ${seg('size', 'Picture size', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}
+      <div class="field">Background</div>
+      <div class="row"><input type="color" id="wp-bg" value="${d.tone}" aria-label="Background colour"><input type="text" id="wp-bg-hex" class="hex" value="${d.tone}" spellcheck="false" aria-label="Background colour code"><button id="wp-bg-white" ${d.tone === '#ffffff' ? 'disabled' : ''}>White</button></div>
+      <div class="field">Show</div>
+      <div class="row wrap">${[['picture', 'Picture'], ['facts', 'Details'], ['nav', 'Previous and next']].map(([v, n]) => `<label class="check"><input type="checkbox" data-show="${v}" ${hid.includes(v) ? '' : 'checked'}> ${n}</label>`).join('')}</div>
+      ${d.template === 'banner' && art.querySelector('.wp-pic') ? '<div class="row"><button id="wp-frame">Frame the picture…</button></div>' : ''}
+      <p class="hint">Press Save to keep the design. You can also click anything on the page to change it, or add text and pictures from the Add tab; what you add stays when you change template.</p>
+      <h4>Use it elsewhere</h4>
+      <div class="row"><button id="wp-all">Use this design for every ${esc(noun)}</button></div>
+      <p class="hint">New ${esc(noun)}s start with it too. Only the design changes, not what is on the pages.</p>
+      <h4>Start over</h4>
+      <div class="row"><button id="wp-reset" class="danger">Rebuild this page</button></div>
+      <p class="hint">Makes the page again from its entry, without anything you added by hand.</p>`;
+
+    const change = (k, v) => { setDesign(art, { ...designOf(art), [k]: v }); record(); renderWorks(); };
+    box.querySelectorAll('[data-design]').forEach(b => (b.onclick = () => change(b.dataset.design, b.dataset.value)));
+    box.querySelectorAll('[data-show]').forEach(c => (c.onchange = () => change('hide', [...box.querySelectorAll('[data-show]:not(:checked)')].map(x => x.dataset.show).join(' '))));
+    // the page follows the picker live; letting go keeps the colour (one step for Undo)
+    const bg = box.querySelector('#wp-bg'), hex = box.querySelector('#wp-bg-hex');
+    bg.oninput = () => { hex.value = bg.value; setDesign(art, { ...designOf(art), tone: bg.value }); setDirty(true); };
+    bg.onchange = () => change('tone', bg.value);
+    hex.onchange = () => {
+      const m = hex.value.trim().match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
+      if (!m) { toast('Use a colour code like #f2e8d5.', true); hex.value = designOf(art).tone; return; }
+      change('tone', '#' + (m[1].length === 3 ? [...m[1]].map(c => c + c).join('') : m[1]).toLowerCase());
+    };
+    box.querySelector('#wp-bg-white').onclick = () => change('tone', '#ffffff');
+    const fr = box.querySelector('#wp-frame');
+    if (fr) fr.onclick = () => { select(art.querySelector('.wp-pic')); openTab('element'); $('#frame-box').scrollIntoView({ block: 'center' }); };
+
+    const mine = page;
+    const toForm = async () => ((await loadPage(`personal/${form}.html`)) ? entriesIn(doc).find(e => pagePathOf(e) === mine) : null);
+    box.querySelector('#wp-back').onclick = toForm;
+    box.querySelector('#wp-edit').onclick = async () => {
+      const el = await toForm(); if (!el) return;
+      worksKind = el.dataset.work; worksEditing = el; renderWorks(); $('#wf-head').scrollIntoView({ block: 'start' });
+    };
+    box.querySelector('#wp-all').onclick = async () => {
+      if (!confirm(`Use this design on every ${noun} page?`)) return;
+      if (dirty) await save();
+      const design = designOf(doc.querySelector('.wp')), formPath = `personal/${form}.html`;
+      const f = new DOMParser().parseFromString((await readPage(formPath)).text, 'text/html');
+      f.querySelector('main').setAttribute('data-designs', JSON.stringify({ ...defaultsIn(f), [kind]: design }));
+      await writeFile(formPath, wholePage(f));
+      let n = 0;
+      for (const el of entriesIn(f).filter(e => e.dataset.work === kind)) {
+        const p = pagePathOf(el); if (!p || p === mine) continue;
+        const r = await readPage(p); if (!r.exists) continue;
+        const o = new DOMParser().parseFromString(r.text, 'text/html'), a = o.querySelector('.wp');
+        if (!a || JSON.stringify(designOf(a)) === JSON.stringify(design)) continue;
+        setDesign(a, design); await writeFile(p, wholePage(o)); n++;
+      }
+      toast(`Design used on ${n} other page${n === 1 ? '' : 's'}.`);
+    };
+    box.querySelector('#wp-reset').onclick = async () => {
+      if (!confirm('Rebuild this page from its entry? Anything you added or rewrote on it by hand is lost (a copy stays in _admin/backups).')) return;
+      const design = designOf(art);
+      setDirty(false);
+      const el = await toForm(); if (!el) return;
+      await writeFile(mine, newEntryPage((await readPage(page)).text, el, design));
+      await loadPage(mine); toast('Page rebuilt.');
+    };
+  }
+
   // ---- the tab ----
   function renderWorks() {
     const box = $('#works-body');
+    if (isEntryPage(page)) { renderDesignPanel(box); return; }
     const form = formOfPage();
     $('#works-form').value = form || '';
     if (!form) {
@@ -2232,12 +2627,13 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
       <div class="worklist">${items.length ? '' : `<p class="hint">None yet. Add the first one below.</p>`}</div>
       <h4 id="wf-head">${worksEditing ? 'Edit ' + K.label.toLowerCase() : `Add ${an} ${K.label.toLowerCase()}`}</h4>
       <div id="wf-fields"></div>
+      ${worksEditing || !PAGE_KINDS.includes(worksKind) ? '' : `<label class="field">Page template<select id="wf-template">${TEMPLATES.map(([v, n]) => `<option value="${v}" ${v === defaultDesign(worksKind).template ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`}
       ${worksEditing ? '' : `<label class="field">Place it<select id="wf-where"><option value="end">At the end</option><option value="start">At the start</option></select></label>`}
       <div class="row">
         <button id="wf-go" class="primary">${worksEditing ? 'Save changes' : 'Add ' + K.label.toLowerCase()}</button>
         ${worksEditing ? '<button id="wf-cancel">Cancel</button>' : ''}
       </div>
-      <p class="hint">Visitors click an entry to open its window with every detail and your commentary. Changes are saved straight away; Undo (Ctrl+Z) still works, then press Save.</p>`;
+      <p class="hint">${PAGE_KINDS.includes(worksKind) ? 'Each entry has its own page with every detail and your commentary. <b>Page</b> opens it here, to choose its template and change it. ' : ''}Changes are saved straight away; Undo (Ctrl+Z) still works, then press Save.</p>`;
     box.querySelectorAll('[data-kind]').forEach(b => (b.onclick = () => { worksKind = b.dataset.kind; worksEditing = null; renderWorks(); }));
 
     const list = box.querySelector('.worklist');
@@ -2248,8 +2644,13 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
       const ctx = K.parent ? contextOf(el) : [v.by, v.year].filter(Boolean).join(', ');
       row.innerHTML = `<button class="wr-name" title="Show it on the page"><b>${esc(v.title || '(untitled)')}</b>${ctx ? `<small>${esc(ctx)}</small>` : ''}</button>
         <button class="wr-up" title="Move up" ${i ? '' : 'disabled'}>↑</button><button class="wr-down" title="Move down" ${i < items.length - 1 ? '' : 'disabled'}>↓</button>
-        <button class="wr-edit" title="Edit">Edit</button><button class="wr-del danger" title="Delete">✕</button>`;
+        ${PAGE_KINDS.includes(worksKind) ? '<button class="wr-page" title="Open its page to change the template and design">Page</button>' : ''}<button class="wr-edit" title="Edit">Edit</button><button class="wr-del danger" title="Delete">✕</button>`;
       row.querySelector('.wr-name').onclick = () => { select(el); el.scrollIntoView({ block: 'center' }); };
+      const pb = row.querySelector('.wr-page');
+      if (pb) pb.onclick = () => {
+        const p = pagePathOf(el);
+        if (p) loadPage(p); else { setDirty(true); toast('Press Save first; that makes this entry’s page.', true); }
+      };
       row.querySelector('.wr-edit').onclick = () => { worksEditing = el; renderWorks(); select(el); el.scrollIntoView({ block: 'center' }); $('#wf-head').scrollIntoView({ block: 'start' }); };
       row.querySelector('.wr-up').onclick = () => { el.previousElementSibling && el.after(el.previousElementSibling); commitWorks('Moved up.', el); };
       row.querySelector('.wr-down').onclick = () => { el.nextElementSibling && el.before(el.nextElementSibling); commitWorks('Moved down.', el); };
@@ -2268,7 +2669,7 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
     fields._keep = { imageWas: values.imageWas, full: values.full };
     let factsHead = false;
     for (const f of K.fields) {
-      if (f.fact && !factsHead) { factsHead = true; const h = document.createElement('div'); h.className = 'wf-sub'; h.textContent = 'More details (optional, shown in the window)'; fields.append(h); }
+      if (f.fact && !factsHead) { factsHead = true; const h = document.createElement('div'); h.className = 'wf-sub'; h.textContent = 'More details (optional, shown on its page)'; fields.append(h); }
       fields.append(fieldUI(f, values[f.key]));
     }
     box.querySelector('#wf-go').onclick = submitWork;
@@ -2364,16 +2765,19 @@ ${secs.split(' ').map(k => '      ' + sectionHTML(k)).join('\n\n')}
     tpl.innerHTML = await buildWork(worksKind, v);
     const el = tpl.content.firstElementChild;
     if (worksEditing) {
+      // it keeps its page, whatever its new title
+      const link = worksEditing.querySelector(':scope > .w-link');
+      if (link) { link.setAttribute('aria-label', entryName(v)); el.prepend(link); }
       // keep what is inside it (a genre's artists, an album's songs)
       const old = K.children && worksEditing.querySelector(':scope > ' + K.children);
       if (old) el.querySelector(':scope > ' + K.children).replaceWith(old);
       // an artist's new name shows on the sleeves of their albums
       if (worksKind === 'artist') el.querySelectorAll('.albums > .record > .sleeve:not(.has-img) > span').forEach(sp => (sp.textContent = v.title));
-      if (worksKind === 'director') el.querySelectorAll('.films > .film > .cover:not(.has-img) > span').forEach(sp => (sp.textContent = v.title));
       if (K.parent && worksEditing.parentElement !== list) { worksEditing.remove(); list.append(el); }
       else worksEditing.replaceWith(el);
       worksEditing = null; await commitWorks('Saved changes.', el); return;
     }
+    if ($('#wf-template')) nextDesign = { el, design: { ...defaultDesign(worksKind), template: $('#wf-template').value } };
     if ($('#wf-where')?.value === 'start') list.prepend(el); else list.append(el);
     await commitWorks(K.label + ' added.', el);
   }

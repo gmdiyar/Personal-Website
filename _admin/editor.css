@@ -152,9 +152,30 @@ details[open] > summary { margin-bottom: 6px; }
 .labfield input:first-child { color: var(--muted); }
 #lab-add-field { width: 100%; margin-top: 6px; }
 
+/* framing a pillar's picture */
+.framers { display: flex; gap: 14px; align-items: flex-start; margin: 8px 0; }
+.framers figure { margin: 0; }
+.framers figcaption { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.framer { position: relative; overflow: hidden; background: #1b1d1a; border-radius: 4px; cursor: grab; touch-action: none; user-select: none; }
+.framer:active { cursor: grabbing; }
+.framer:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.framer img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+#framer-desk { width: 100px; }
+#framer-phone { width: 180px; }
+#frame-zoom { width: 100%; }
+
+/* an entry page's templates */
+.templates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.templates button { display: grid; justify-items: center; gap: 4px; padding: 8px 4px 6px; font-size: 12px; }
+.templates svg { width: 46px; height: 37px; fill: none; stroke: currentColor; stroke-width: 1.2; }
+.templates rect { fill: currentColor; fill-opacity: .18; }
+
+.row input.hex { width: 96px; flex: none; font: 12px ui-monospace, Consolas, monospace; }
+button:disabled { opacity: .45; cursor: default; }
+
 /* works */
 .worklist { display: grid; gap: 4px; }
-.workrow { display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 3px; align-items: center; }
+.workrow { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: 3px; align-items: center; }
 .workrow button { padding: 4px 7px; }
 .workrow .wr-name { text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; }
 .workrow .wr-name b { font-weight: 500; }

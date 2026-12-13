@@ -102,15 +102,15 @@
   fromHash();
 })();
 
-// ---- full-screen viewer: click a painting, a sculpture photo, or a book or
-//      album cover to see it edge to edge with its caption and commentary.
+// ---- full-screen viewer: on an entry's own page, click its picture (or any
+//      picture added to the page) to see it edge to edge with its commentary.
 //      Zoom with the wheel, a pinch, double-click, or + and −; drag to look
 //      around; a mini map shows where you are. ←/→ step through, Esc closes,
 //      N hides or shows the notes, 0 fits the picture again.
 (() => {
-  const PICS = '.gallery .work img, .sculptures .work > img, .cover.has-img img, .sleeve.has-img img';
-  const pics = () => [...document.querySelectorAll(PICS)].filter(p => !p.closest('[data-source]'));
-  if (!document.querySelector(PICS)) return;
+  const PICS = '.wp img';
+  const pics = () => [...document.querySelectorAll(PICS)].filter(p => !p.closest('a'));
+  if (!pics().length) return;
 
   const v = document.createElement('div');
   v.className = 'viewer'; v.hidden = true;
@@ -186,25 +186,23 @@
   // ---- open, step, close ----
   const show = n => {
     i = (n + list.length) % list.length;
-    const pic = list[i], holder = pic.closest('.work');
+    const pic = list[i], wp = pic.closest('.wp'), own = pic.matches('.wp-pic');
     const src = pic.dataset.full ? new URL(pic.dataset.full, location.href).href : (pic.currentSrc || pic.src);
-    img.alt = pic.alt || holder?.querySelector('.w-title')?.textContent || '';
+    const title = wp.querySelector('.wp-title')?.textContent.trim() || '', by = wp.querySelector('.wp-by')?.textContent.trim() || '';
+    img.alt = pic.alt || title;
     img.onload = layout;
     img.src = src; mapImg.src = src;
     if (img.complete && img.naturalWidth) layout();
-    let c = holder?.querySelector('figcaption')?.cloneNode(true);
-    if (c) c.querySelector('.w-no')?.remove();
-    else if (holder) {   // books and albums: title, then who and when
-      const t = holder.querySelector('.w-title')?.textContent.trim(), by = holder.querySelector('.by')?.textContent.trim();
-      c = document.createElement('div');
-      c.innerHTML = t ? `<i></i>${by ? ', <span></span>' : ''}` : '';
-      if (t) c.querySelector('i').textContent = t;
-      if (by) c.querySelector('span').textContent = by;
-    }
-    cap.innerHTML = c ? c.innerHTML.trim() : '';
-    const n2 = holder?.querySelector('.w-note');
+    // the entry's own picture: title, then who and when, and the commentary; any other picture: its caption
+    cap.innerHTML = '';
+    if (own && title) {
+      const t = document.createElement('i'); t.textContent = title;
+      cap.append(t, by ? ', ' + by : '');
+    } else if (!own) cap.textContent = pic.closest('figure')?.querySelector('figcaption')?.textContent.trim() || '';
+    const n2 = own ? wp.querySelector('.wp-note') : null;
     note.innerHTML = n2 ? n2.innerHTML : '';
     note.hidden = !n2 || !n2.textContent.trim();
+    notesBtn.hidden = !cap.textContent && note.hidden;
     q('.viewer-prev').hidden = q('.viewer-next').hidden = list.length < 2;
   };
   const wake = () => { v.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => v.classList.add('idle'), 2500); };
@@ -221,14 +219,18 @@
     if (v.hidden) return;
     v.classList.remove('on', 'zoomed'); v.hidden = true; document.documentElement.classList.remove('viewing');
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    (document.querySelector('.detail:not([hidden]) .detail-close') || opener)?.focus?.({ preventScroll: true });
+    opener?.focus?.({ preventScroll: true });
   };
   const toggleNotes = () => {
     const off = v.classList.toggle('no-notes');
     notesBtn.setAttribute('aria-pressed', String(!off));
   };
 
-  document.addEventListener('work:zoom', e => open(e.detail.pic));
+  pics().forEach(p => {
+    p.tabIndex = 0; p.setAttribute('role', 'button'); p.setAttribute('aria-label', 'View full screen' + (p.alt ? ': ' + p.alt : ''));
+    p.addEventListener('click', () => open(p));
+    p.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(p); } });
+  });
   window.addEventListener('keydown', e => {
     if (v.hidden) return;
     e.stopImmediatePropagation();
@@ -322,167 +324,4 @@
   map.addEventListener('pointermove', e => { if (mapDrag) mapAt(e); });
   map.addEventListener('pointerup', () => { mapDrag = false; });
   map.addEventListener('pointercancel', () => { mapDrag = false; });
-})();
-
-// ---- each entry's window: click any work on a Personal page (a painting,
-//      book, poem, quotation, album, song, artist or sculpture) to open a
-//      window in the middle of the screen with all its details and the
-//      commentary. ←/→ step through entries of the same kind; Esc closes.
-//      Pictures in the window open the full-screen zoom viewer.
-(() => {
-  // entries kept as a hidden source (the music library) are not clicked directly
-  const works = () => [...document.querySelectorAll('.work[data-work]')].filter(w => !w.closest('[data-source]'));
-  if (!document.querySelector('.work[data-work]')) return;
-  const KIND = { painting: ['Painting', 'Painter'], book: ['Book', 'Author'], poem: ['Poem', 'Poet'], quote: ['Quotation', 'Author'], film: ['Film', 'Director'],
-    record: ['Album', 'Artist'], song: ['Song', 'Artist'], artist: ['Artist', ''], sculpture: ['Sculpture', 'Sculptor'] };
-
-  const d = document.createElement('div');
-  d.className = 'detail'; d.hidden = true;
-  d.innerHTML = `
-    <div class="detail-scrim"></div>
-    <article class="detail-card" role="dialog" aria-modal="true" aria-labelledby="detail-title" tabindex="-1">
-      <button class="detail-close" aria-label="Close">×</button>
-      <div class="detail-media"></div>
-      <div class="detail-body">
-        <div class="detail-kind"></div>
-        <h2 class="detail-title" id="detail-title"></h2>
-        <div class="detail-by"></div>
-        <dl class="detail-facts"></dl>
-        <div class="detail-content"></div>
-        <section class="detail-note"><h3>Commentary</h3><div></div></section>
-      </div>
-      <nav class="detail-nav">
-        <button class="detail-prev" aria-label="Previous">‹ <span></span></button>
-        <button class="detail-next" aria-label="Next"><span></span> ›</button>
-      </nav>
-    </article>`;
-  document.body.append(d);
-  const q = s => d.querySelector(s);
-  const card = q('.detail-card');
-  let list = [], i = 0, opener = null;
-
-  const text = (el, cls) => el.querySelector('.' + cls)?.textContent.trim() || '';
-  const fact = (dt, dd) => { const div = document.createElement('div'); div.innerHTML = '<dt></dt><dd></dd>'; div.firstChild.textContent = dt; div.lastChild.textContent = dd; return div; };
-
-  function fill(el) {
-    const kind = el.dataset.work, [kindName, byName] = KIND[kind] || ['Work', 'By'];
-    const title = text(el, 'w-title') || (kind === 'quote' ? text(el, 'w-source') : '');
-    const by = text(el, 'w-by'), year = text(el, 'w-year');
-    q('.detail-kind').textContent = kindName;
-    q('.detail-title').textContent = title || '';
-    q('.detail-title').hidden = !title;
-    // a song's album joins the line under the title: artist · album · year
-    const extras = [...el.querySelectorAll('.w-extra > div')].map(x => [x.querySelector('dt').textContent, x.querySelector('dd').textContent.trim()]);
-    const album = kind === 'song' ? extras.find(([k]) => k === 'Album')?.[1] : '';
-    q('.detail-by').textContent = [by, album, year].filter(Boolean).join(' · ');
-
-    // facts: the entry's other details, leaving out anything already said above
-    const facts = q('.detail-facts'); facts.innerHTML = '';
-    if (kind === 'quote' && text(el, 'w-source')) facts.append(fact('From', text(el, 'w-source')));
-    const said = [title, by, album, year].filter(Boolean).map(v => v.toLowerCase());
-    extras.forEach(([k, v]) => { if (v && !said.includes(v.toLowerCase())) facts.append(fact(k, v)); });
-    facts.hidden = !facts.children.length;
-
-    // the picture, cover, sleeve or model
-    const media = q('.detail-media'); media.innerHTML = ''; media.className = 'detail-media';
-    let pic = null;
-    if (kind === 'painting' || (kind === 'sculpture' && el.querySelector(':scope > img'))) pic = el.querySelector('img');
-    else if (kind === 'book' || kind === 'film' || kind === 'record') {
-      const face = el.querySelector('.cover, .sleeve');
-      pic = face?.querySelector('img') || null;
-      if (!pic && face) { const look = kind === 'film' ? 'book' : kind; const w = document.createElement('div'); w.className = look; w.append(face.cloneNode(true)); media.append(w); media.classList.add('is-' + look); }
-    } else if (kind === 'sculpture') {
-      const m = el.querySelector('stl-viewer');
-      if (m) { const nm = document.createElement('stl-viewer'); nm.setAttribute('src', m.getAttribute('src')); media.append(nm); media.classList.add('is-model'); }
-    }
-    if (pic) {
-      const b = document.createElement('button');
-      b.className = 'detail-pic'; b.setAttribute('aria-label', 'View full screen and zoom');
-      const im = document.createElement('img');
-      im.src = pic.dataset.full ? new URL(pic.dataset.full, location.href).href : (pic.currentSrc || pic.src);
-      im.alt = pic.alt || title;
-      b.append(im);
-      const hint = document.createElement('span'); hint.className = 'detail-zoom'; hint.textContent = 'Full screen ⤢';
-      b.append(hint);
-      b.onclick = () => document.dispatchEvent(new CustomEvent('work:zoom', { detail: { pic } }));
-      media.append(b);
-    }
-    card.classList.toggle('has-media', !!media.children.length);
-
-    // the work itself, where it is words
-    const content = q('.detail-content'); content.innerHTML = '';
-    if (kind === 'poem') {
-      const vz = el.querySelector('.verse')?.cloneNode(true);
-      if (vz) { vz.querySelector('.ttl')?.remove(); vz.querySelector('.by')?.remove(); content.append(vz); }
-    }
-    if (kind === 'quote') {
-      const bq = document.createElement('blockquote'); bq.innerHTML = el.querySelector('.w-text')?.innerHTML || ''; content.append(bq);
-    }
-    if (kind === 'record' && el.querySelector('.tracks')) {
-      const h = document.createElement('h3'); h.textContent = 'Favourite tracks';
-      content.append(h, el.querySelector('.tracks').cloneNode(true));
-    }
-    content.hidden = !content.children.length;
-
-    const n = el.querySelector('.w-note');
-    q('.detail-note div').innerHTML = n ? n.innerHTML : '';
-    q('.detail-note').hidden = !n || !n.textContent.trim();
-
-    // neighbours of the same kind
-    const prev = list[i - 1], next = list[i + 1];
-    q('.detail-prev').hidden = !prev; q('.detail-next').hidden = !next;
-    q('.detail-prev span').textContent = prev ? text(prev, 'w-title') || 'Previous' : '';
-    q('.detail-next span').textContent = next ? text(next, 'w-title') || 'Next' : '';
-    card.scrollTop = 0; q('.detail-body').scrollTop = 0;
-  }
-
-  const show = n => { i = n; fill(list[i]); };
-  function open(el) {
-    opener = el;
-    list = works().filter(w => w.dataset.work === el.dataset.work);
-    i = list.indexOf(el);
-    fill(el);
-    d.hidden = false; document.documentElement.classList.add('detail-open');
-    requestAnimationFrame(() => d.classList.add('on'));
-    q('.detail-close').focus({ preventScroll: true });
-  }
-  function close() {
-    if (d.hidden) return;
-    d.classList.remove('on'); d.hidden = true; document.documentElement.classList.remove('detail-open');
-    q('.detail-media').innerHTML = '';   // stops a 3D model rendering in the background
-    opener?.focus({ preventScroll: true });
-  }
-
-  works().forEach(w => {
-    w.tabIndex = 0; w.setAttribute('role', 'button'); w.setAttribute('aria-haspopup', 'dialog');
-    w.setAttribute('aria-label', (KIND[w.dataset.work]?.[0] || 'Work') + ': ' + (text(w, 'w-title') || text(w, 'w-text')).slice(0, 80));
-  });
-  document.addEventListener('click', e => {
-    if (e.target.closest('.detail, .viewer')) return;
-    const w = e.target.closest('.work[data-work]');
-    if (!w || e.target.closest('stl-viewer')) return;   // a 3D model on the page turns; its caption opens the window
-    e.preventDefault(); open(w);
-  });
-  document.addEventListener('keydown', e => {
-    if (d.hidden) {
-      const w = document.activeElement;
-      if ((e.key === 'Enter' || e.key === ' ') && w?.matches?.('.work[data-work]')) { e.preventDefault(); open(w); }
-      return;
-    }
-    if (e.key === 'Escape') close();
-    else if (e.key === 'ArrowRight' && i < list.length - 1) show(i + 1);
-    else if (e.key === 'ArrowLeft' && i > 0) show(i - 1);
-    else if (e.key === 'Tab') {   // keep focus inside the window
-      const f = [...card.querySelectorAll('button:not([hidden]), [href], stl-viewer button')].filter(x => x.offsetParent);
-      if (!f.length) return;
-      if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f.at(-1).focus(); }
-      else if (!e.shiftKey && document.activeElement === f.at(-1)) { e.preventDefault(); f[0].focus(); }
-      return;
-    } else return;
-    e.preventDefault();
-  });
-  q('.detail-scrim').onclick = close;
-  q('.detail-close').onclick = close;
-  q('.detail-prev').onclick = () => i > 0 && show(i - 1);
-  q('.detail-next').onclick = () => i < list.length - 1 && show(i + 1);
 })();

@@ -250,6 +250,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     f.write(data)
                 web = make_web_model(os.path.join(UPLOAD_DIR, name)) if ext in MODEL_EXT else None
                 return self.send_json({"ok": True, "path": f"assets/uploads/{name}", "name": name, "web": web})
+            if url.path == "/__api/delete-page":
+                # only an entry's own page (personal/<form>/<entry>.html); it moves to the backups
+                rel = q.get("path", [""])[0]
+                if not re.fullmatch(r"personal/[\w-]+/[\w-]+\.html", rel):
+                    return self.fail(400, "not an entry page")
+                full = site_path(rel)
+                if os.path.isfile(full):
+                    os.makedirs(BACKUP_DIR, exist_ok=True)
+                    shutil.move(full, os.path.join(BACKUP_DIR, f"{time.strftime('%Y%m%d-%H%M%S')}__deleted__{rel.replace('/', '__')}"))
+                return self.send_json({"ok": True})
             if url.path == "/__api/delete-upload":
                 base, ext = safe_name(q.get("name", [""])[0])
                 full = os.path.join(UPLOAD_DIR, base + ext)
