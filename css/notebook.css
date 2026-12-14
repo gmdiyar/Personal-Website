@@ -9,6 +9,7 @@
    ========================================================================== */
 
 @import url('https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700;900&display=swap');
+@import url('personal-font.css');   /* the Personal side's font, picked in the editor's Theme tab */
 
 :root {
   --paper:   #f3f2ed;          /* imperical page background */
@@ -389,7 +390,7 @@ footer.end a:hover { color: var(--accent); }
    the index turned into a horizontal menu, no margin, centred headings,
    tiles for the four forms and a masonry gallery.
    ========================================================================== */
-#personal.main { grid-template-columns: 1fr; align-content: start; }  /* a short page must not stretch the form menu */
+#personal.main { grid-template-columns: minmax(0, 1fr); align-content: start; }  /* a short page must not stretch the form menu */
 #personal > .divider, #personal > .right { display: none; }
 
 #personal .index {
@@ -679,7 +680,7 @@ figure.model figcaption { text-align: center; }
   body[data-side="personal"] .menu-btn { visibility: hidden; }
 
   /* one column */
-  .main { grid-template-columns: 1fr; min-height: 0; }
+  .main { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .main > .divider, .right { display: none; }
   .content { padding: 0 20px 56px; }
   .column { max-width: none; }
@@ -729,7 +730,7 @@ figure.model figcaption { text-align: center; }
   /* Personal: the menu row under the bar */
   #personal .index {
     position: sticky; top: var(--bar-h); z-index: 30; height: auto; width: auto; transform: none;
-    flex-wrap: nowrap; justify-content: flex-start; gap: 0; padding: 0 10px;
+    flex-wrap: nowrap; justify-content: safe center; gap: 0; padding: 0 10px;
     overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-snap-type: x proximity;
     -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 28px), transparent);
             mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 28px), transparent);

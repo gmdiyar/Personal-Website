@@ -28,6 +28,7 @@ import socketserver
 import sys
 import time
 import urllib.parse
+import urllib.request
 import webbrowser
 
 HOST = "127.0.0.1"
@@ -43,10 +44,15 @@ TEXT_EXT = {".html", ".css", ".js", ".json", ".txt", ".md", ".svg"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".svg", ".ico"}
 MODEL_EXT = {".stl"}
 MEDIA_EXT = IMAGE_EXT | MODEL_EXT
+FONT_DIR = os.path.join(SITE_DIR, "assets", "fonts")
+FONT_MAGIC = {".woff2": (b"wOF2",), ".woff": (b"wOFF",), ".ttf": (b"\0\1\0\0", b"true"), ".otf": (b"OTTO", b"\0\1\0\0")}
+FONT_LIST = os.path.join(ADMIN_DIR, "google-fonts.json")   # the searchable list, refreshed monthly
 MAX_UPLOAD = 95 * 1024 * 1024   # GitHub refuses files over 100 MB
 mimetypes.add_type("model/stl", ".stl")
+for _ext in FONT_MAGIC:
+    mimetypes.add_type("font/" + _ext[1:], _ext)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
-SKIP_DIRS = {".git", "_admin", "node_modules"}
+SKIP_DIRS = {".git", "_admin", "_archive", "node_modules"}
 
 
 def site_path(rel):
@@ -78,6 +84,35 @@ def safe_name(name):
     base, ext = os.path.splitext(os.path.basename(name or "image"))
     base = re.sub(r"[^A-Za-z0-9._-]+", "-", base).strip("-.") or "image"
     return base[:80], ext.lower()
+
+
+def google_fonts():
+    """Names, categories and weights of the fonts on Google Fonts, most used first."""
+    if os.path.isfile(FONT_LIST) and time.time() - os.path.getmtime(FONT_LIST) < 30 * 86400:
+        with open(FONT_LIST, encoding="utf-8") as f:
+            return json.load(f)
+    try:
+        req = urllib.request.Request("https://fonts.google.com/metadata/fonts", headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            text = r.read().decode("utf-8")
+        out = []
+        for f in sorted(json.loads(text[text.index("{"):])["familyMetadataList"], key=lambda f: f.get("popularity", 9999)):
+            if re.search(r"Material (Icons|Symbols)|Emoji|Barcode", f["family"]):
+                continue
+            axis = next((a for a in f.get("axes", []) if a["tag"] == "wght"), None)
+            styles = list(f["fonts"])
+            out.append({"family": f["family"], "category": f["category"],
+                        "range": [int(axis["min"]), int(axis["max"])] if axis else None,
+                        "weights": [int(s) for s in styles if s.isdigit()],
+                        "italics": [int(s[:-1]) for s in styles if s.endswith("i")]})
+        with open(FONT_LIST, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False)
+        return out
+    except (OSError, ValueError, KeyError):
+        if os.path.isfile(FONT_LIST):   # offline: an old list is better than none
+            with open(FONT_LIST, encoding="utf-8") as f:
+                return json.load(f)
+        raise
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -149,6 +184,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self.send_json(self.list_files({".html", ".css", ".js"}))
             if url.path == "/__api/uploads":
                 return self.send_json(self.list_uploads())
+            if url.path == "/__api/google-fonts":
+                try:
+                    return self.send_json(google_fonts())
+                except (OSError, ValueError, KeyError):
+                    return self.fail(502, "could not reach Google Fonts")
             if url.path == "/__api/file":
                 full = site_path(q.get("path", [""])[0])
                 if os.path.splitext(full)[1].lower() not in TEXT_EXT:
@@ -250,6 +290,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     f.write(data)
                 web = make_web_model(os.path.join(UPLOAD_DIR, name)) if ext in MODEL_EXT else None
                 return self.send_json({"ok": True, "path": f"assets/uploads/{name}", "name": name, "web": web})
+            if url.path == "/__api/upload-font":
+                base, ext = safe_name(q.get("name", [""])[0])
+                data = self.body(20 * 1024 * 1024)
+                if not data.startswith(FONT_MAGIC.get(ext, ())):
+                    return self.fail(400, "not a font file (.woff2, .woff, .ttf or .otf)")
+                os.makedirs(FONT_DIR, exist_ok=True)
+                name, i = base + ext, 2
+                while os.path.exists(os.path.join(FONT_DIR, name)):
+                    name, i = f"{base}-{i}{ext}", i + 1
+                with open(os.path.join(FONT_DIR, name), "wb") as f:
+                    f.write(data)
+                return self.send_json({"ok": True, "path": f"assets/fonts/{name}"})
+            if url.path == "/__api/delete-font":
+                base, ext = safe_name(q.get("name", [""])[0])
+                full = os.path.join(FONT_DIR, base + ext)
+                if ext in FONT_MAGIC and os.path.isfile(full):
+                    os.makedirs(BACKUP_DIR, exist_ok=True)
+                    shutil.move(full, os.path.join(BACKUP_DIR, f"{time.strftime('%Y%m%d-%H%M%S')}__deleted__{base}{ext}"))
+                return self.send_json({"ok": True})
             if url.path == "/__api/delete-page":
                 # only an entry's own page (personal/<form>/<entry>.html); it moves to the backups
                 rel = q.get("path", [""])[0]

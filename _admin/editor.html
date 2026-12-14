@@ -304,6 +304,14 @@
 
     <!-- THEME -->
     <section class="tab" id="tab-theme" hidden>
+      <h4>Personal side font</h4>
+      <div class="pf-now"><span id="pf-name"></span><button id="pf-reset">Use the default</button></div>
+      <div id="pf-own"></div>
+      <input type="search" id="pf-search" placeholder="Search Google Fonts…" aria-label="Search Google Fonts" spellcheck="false" autocomplete="off">
+      <div id="pf-list" class="pf-list"></div>
+      <div class="row"><button id="pf-upload">Upload font files…</button><input type="file" id="pf-file" accept=".woff2,.woff,.ttf,.otf" multiple hidden></div>
+      <p class="hint">Changes every page of the Personal side when you save. Choose a font’s regular, bold and italic files together to use them all.</p>
+      <h4>Colours</h4>
       <div class="row">
         <button class="seg on" data-theme-side="general">General colours</button>
         <button class="seg" data-theme-side="personal">Personal colours</button>
